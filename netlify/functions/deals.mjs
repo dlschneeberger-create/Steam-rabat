@@ -128,19 +128,31 @@ export default async () => {
   const gpOut = [];
   for (const g of Array.isArray(giveaways) ? giveaways : []) {
     const title = String(g.title || "").replace(/\s*\((Steam)\)\s*/i, " ").replace(/\s*Giveaway\s*$/i, "").trim();
-    const end = g.end_date && g.end_date !== "N/A" ? Date.parse(g.end_date.replace(" ", "T") + "Z") : null;
+    const end = g.end_date && g.end_date !== "N/A" ? Date.parse(g.end_date.replace(" ", "T") + "Z") || null : null;
+    if (end && end < Date.now()) continue; // abgelaufene Aktionen weglassen
     const match = freeOut.find((f) => norm(f.name) === norm(title));
-    if (match) { if (!match.end && end) match.end = end; continue; }
+    if (match) { if (!match.end && end) match.end = end; continue; } // Enddatum für das Steam-Spiel übernehmen
     if (freeNames.has(norm(title))) continue;
+    const url = g.open_giveaway_url || g.gamerpower_url || "";
+    if (!/^https:\/\//.test(url)) continue; // nur sichere Links
     gpOut.push({
       id: null, name: title, disc: 100, orig: g.worth && g.worth !== "N/A" ? g.worth : "", fin: "Gratis",
       price: 0, end, img: g.image || g.thumbnail || "", img2: "", dlc: false,
-      source: "gamerpower", url: g.open_giveaway_url || g.gamerpower_url,
+      source: "gamerpower", url,
     });
   }
 
   const dealsOut = deals.filter((r) => r.disc > 0 && r.disc < 100).map(enrich).sort((a, b) => b.disc - a.disc || a.price - b.price);
   const popOut = popular.map(enrich);
+
+  // Steam hat nichts geliefert: Fehler melden und NICHT zwischenspeichern,
+  // sonst sähe man 10 Minuten lang eine leere Liste
+  if (!dealsOut.length && !popOut.length) {
+    return new Response(JSON.stringify({ error: "steam unreachable" }), {
+      status: 502,
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "netlify-cdn-cache-control": "no-store" },
+    });
+  }
 
   const body = {
     updated: Date.now(),

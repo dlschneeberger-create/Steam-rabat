@@ -9,7 +9,10 @@ export default async (req) => {
     const rec = await store.get(await hash(ep), { type: "json" });
     return Response.json({ publicKey: Netlify.env.get("VAPID_PUBLIC_KEY"), prefs: rec?.prefs || null });
   }
-  const body = await req.json().catch(() => null);
+  const raw = await req.text();
+  if (raw.length > 4096) return new Response("too large", { status: 413 });
+  let body = null;
+  try { body = JSON.parse(raw); } catch (e) {}
   const sub = body?.sub;
   if (!sub?.endpoint || !/^https:\/\//.test(sub.endpoint)) return new Response("bad subscription", { status: 400 });
   const key = await hash(sub.endpoint);

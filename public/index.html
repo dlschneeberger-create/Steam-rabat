@@ -126,7 +126,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":
 const fmt = (t) => new Date(t).toLocaleString("de-CH", {timeZone:"Europe/Zurich",weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 const left = (t) => { const ms = t - Date.now(); if (ms <= 0) return "abgelaufen"; const d = Math.floor(ms/864e5), h = Math.floor(ms%864e5/36e5), m = Math.floor(ms%36e5/6e4); return d ? `${d} T ${h} Std` : `${h} Std ${m} Min`; };
 let data = null, tab = "deals", limit = 60;
-try { tab = localStorage.getItem("tab") || "deals"; } catch (e) {}
+try { tab = localStorage.getItem("tab") === "pop" ? "pop" : "deals"; } catch (e) {}
 
 // Handy: steam:// gibt es dort nicht – der normale Shop-Link öffnet die Steam-App (Universal Link), falls installiert
 const MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -146,12 +146,12 @@ function card(g, mode) {
       : `<div class="pr"><s>${esc(g.orig)}</s><b>${esc(g.fin)}</b></div>`;
   const onSale = g.disc > 0;
   const end = mode === "pop" && !onSale ? "" : g.end
-    ? `<div class="end">${free ? "Gratis bis" : "Rabatt endet"} <strong>${esc(fmt(g.end))}</strong> · noch ${esc(left(g.end))}</div>`
+    ? `<div class="end">${free ? "Gratis bis" : "Rabatt endet"} <strong>${esc(fmt(g.end))}</strong> · noch <span class="left" data-end="${Number(g.end)}">${esc(left(g.end))}</span></div>`
     : mode === "pop" ? "" : `<div class="end">Enddatum nicht angegeben</div>`;
   const badge = mode === "pop" && !onSale ? "" : `<span class="badge">${free || g.disc === 100 ? "GRATIS" : "−" + g.disc + "%"}</span>`;
-  const fb = g.img2 ? ` onerror="this.onerror=null;this.src='${esc(g.img2)}'"` : "";
+  const fb = g.img2 ? ` data-fb="${esc(g.img2)}"` : "";
   return `<article class="c${free ? " free" : ""}" data-id="${g.id ?? ""}" tabindex="0">
-    <div class="pic"><img loading="lazy" src="${esc(g.img)}" alt=""${fb}>${badge}${g.id ? '<span class="play">▶ Bilder & Trailer</span>' : ""}</div>
+    <div class="pic">${g.img ? `<img loading="lazy" src="${esc(g.img)}" alt=""${fb}>` : ""}${badge}${g.id ? '<span class="play">▶ Bilder & Trailer</span>' : ""}</div>
     <div class="b"><h3>${esc(g.name)}</h3>${price}${end}<div class="acts">${links(g)}</div></div></article>`;
 }
 function draw() {
@@ -184,8 +184,9 @@ async function load() {
     $("upd").textContent = "Aktualisiert " + new Date(data.updated).toLocaleTimeString("de-CH", {timeZone:"Europe/Zurich",hour:"2-digit",minute:"2-digit"});
     draw();
   } catch (e) {
-    $("upd").textContent = "Fehler";
-    $("main").innerHTML = `<p class="msg">Steam ist gerade nicht erreichbar. Versuch es gleich nochmal mit „Neu laden“.</p>`;
+    // Bereits geladene Liste behalten, nur den Fehler melden
+    $("upd").textContent = data ? "Aktualisieren fehlgeschlagen" : "Fehler";
+    if (!data) $("main").innerHTML = `<p class="msg">Steam ist gerade nicht erreichbar. Versuch es gleich nochmal mit „Neu laden“.</p>`;
   }
 }
 let hls = null;
@@ -194,13 +195,16 @@ async function loadHls() {
   await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
   return window.Hls;
 }
+let openSeq = 0;
 async function open(id) {
-  const d = $("dlg");
+  const d = $("dlg"), my = ++openSeq;
+  cleanup();
   $("dt").textContent = "Lädt …"; $("dm").innerHTML = ""; $("dd").innerHTML = "";
-  d.showModal();
+  if (!d.open) d.showModal();
   try {
-    const r = await fetch("/api/details?id=" + id);
+    const r = await fetch("/api/details?id=" + encodeURIComponent(id));
     const x = await r.json();
+    if (my !== openSeq || !d.open) return; // inzwischen geschlossen oder anderes Spiel geöffnet
     if (x.error) throw new Error(x.error);
     $("dt").textContent = x.name;
     const m = x.movies[0];
@@ -220,13 +224,17 @@ async function open(id) {
       <p>${esc(x.text)}</p><p class="end">${esc(x.dev)}${x.release ? " · " + esc(x.release) : ""}</p>
       <div class="acts">${links(g)}</div>`;
   } catch (e) {
-    $("dt").textContent = "Details nicht verfügbar";
+    if (my === openSeq) $("dt").textContent = "Details nicht verfügbar";
   }
 }
-function close() { const v = $("dm").querySelector("video"); v?.pause(); hls?.destroy(); hls = null; $("dlg").close(); }
+// Video stoppen und Player aufräumen – auch beim Schliessen per Wischen oder Esc
+function cleanup() { $("dm").querySelectorAll("video").forEach((v) => { v.pause(); v.removeAttribute("src"); }); hls?.destroy(); hls = null; }
+function close() { openSeq++; $("dlg").close(); }
 $("dx").addEventListener("click", close);
 $("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) close(); });
-$("dlg").addEventListener("close", () => { $("dm").querySelector("video")?.pause(); });
+$("dlg").addEventListener("close", () => { openSeq++; cleanup(); $("dm").innerHTML = ""; });
+// Ersatzbild, falls das grosse Bild nicht lädt (ohne Inline-Code)
+document.addEventListener("error", (e) => { const i = e.target; if (i.tagName === "IMG" && i.dataset.fb) { const f = i.dataset.fb; delete i.dataset.fb; i.src = f; } }, true);
 $("main").addEventListener("click", (e) => { const c = e.target.closest(".c"); if (c?.dataset.id) open(c.dataset.id); });
 $("main").addEventListener("keydown", (e) => { const c = e.target.closest(".c"); if (e.key === "Enter" && c?.dataset.id) open(c.dataset.id); });
 const setTab = (t) => { tab = t; limit = 60; try { localStorage.setItem("tab", t); } catch (e) {} draw(); scrollTo(0, 0); };
@@ -235,7 +243,8 @@ $("t-pop").addEventListener("click", () => setTab("pop"));
 $("q").addEventListener("input", draw);
 $("ref").addEventListener("click", load);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && data && Date.now() - data.updated > 6e5) load(); });
-setInterval(() => { if (data && !$("dlg").open) draw(); }, 60000);
+// Countdowns jede Minute nachführen, ohne die ganze Liste neu zu bauen
+setInterval(() => { document.querySelectorAll(".left[data-end]").forEach((s) => { s.textContent = left(Number(s.dataset.end)); }); }, 60000);
 draw(); load();
 
 // ---- Benachrichtigungen ----
@@ -266,6 +275,7 @@ async function nopen() {
   $("np").showModal();
 }
 async function non() {
+  if (!$("pf").checked && !$("pd").checked) { $("nmsg").textContent = "Hake mindestens eine Art von Nachricht an."; return; }
   const btn = $("non"); btn.disabled = true; $("nmsg").textContent = "Einen Moment …";
   try {
     if (Notification.permission !== "granted") {
