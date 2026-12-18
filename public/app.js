@@ -4,6 +4,7 @@ const $ = (i) => document.getElementById(i);
 // ---- Version: steht in index.html (meta app-version) und in version.json – bei jeder Änderung beide hochzählen ----
 const VERSION = document.querySelector('meta[name="app-version"]')?.content || "?";
 const CHANGES = [
+  ["2.0", "18.12.2026", ["„Neu“: Gratis-Spiele ganz oben, die mit der besten Bewertung zuerst", "Danach die reduzierten Spiele, höchster Rabatt zuerst", "Gratis-Spiele in „Neu“ mit grünem Schild und Rahmen"]],
   ["1.9", "18.12.2026", ["Neuer Tab „Neu“: beliebte neue Spiele auf Steam, neueste zuerst", "Spiele verschwinden nach 14 Tagen von selbst aus „Neu“", "Mit Erscheinungsdatum und Steam-Bewertung (z. B. „Sehr positiv · 92%“)"]],
   ["1.8", "18.12.2026", ["Bilder wischen viel leichter: kurzer Schwung oder ein Achtel der Breite reicht, auch schräg mit dem Daumen", "Gleiten passt sich dem Schwung an", "Liste dahinter scrollt nicht mehr mit, wenn ein Spiel offen ist", "Kein Zoom mehr bei schnellem Doppeltipp", "Spielkarten bleiben nach dem Antippen nicht mehr blau umrandet", "Sichtbares Feedback beim Antippen", "Zum Aktualisieren herunterziehen (App vom Home-Bildschirm)", "„Suchen“ auf der Tastatur schliesst sie"]],
   ["1.7", "18.12.2026", ["Bilder und Trailer gleiten beim Wischen sauber zum nächsten Bild und rasten ein", "Pfeile und Zähler unter den Bildern", "Bilder laden erst kurz bevor sie drankommen (spart Datenvolumen)", "Kein blauer Rahmen mehr um das Schliessen-Kreuz beim Öffnen"]],
@@ -50,6 +51,18 @@ function review(r) {
   const pct = r.pct != null && r.n >= 10 ? ` · ${r.pct}%` : "";
   return `<span class="rv ${cls}">${esc(r.label)}${esc(pct)}</span>`;
 }
+// Gratis spielbar? (Steam zeigt „Kostenlos“ / „Kostenlos spielbar“ / „Free“ oder 100 % Rabatt)
+const isFree = (g) => g.disc === 100 || (g.price === 0 && /kostenlos|gratis|free/i.test(g.fin || ""));
+// Sortierung für „Neu“: 1. Gratis-Spiele (beste Bewertung zuerst), 2. reduziert (höchster Rabatt zuerst),
+// 3. der Rest (neueste zuerst). Bei Gleichstand gewinnt die bessere Bewertung, dann das neuere Spiel.
+const score = (g) => (g.review?.pct ?? -1) * 1e6 + Math.min(g.review?.n || 0, 999999);
+function sortNew(a, b) {
+  const ga = isFree(a) ? 0 : a.disc > 0 ? 1 : 2, gb = isFree(b) ? 0 : b.disc > 0 ? 1 : 2;
+  if (ga !== gb) return ga - gb;
+  if (ga === 1 && a.disc !== b.disc) return b.disc - a.disc;
+  if (ga < 2 && score(a) !== score(b)) return score(b) - score(a);
+  return (b.released || 0) - (a.released || 0);
+}
 function card(g, mode) {
   const free = mode === "free";
   const list = mode === "pop" || mode === "new"; // Listen ohne Pflicht-Rabatt
@@ -63,10 +76,11 @@ function card(g, mode) {
   const end = list && !onSale ? "" : g.end
     ? `<div class="end">${free ? "Gratis bis" : "Rabatt endet"} <strong>${esc(fmt(g.end))}</strong> · noch <span class="left" data-end="${Number(g.end)}">${esc(left(g.end))}</span></div>`
     : list ? "" : `<div class="end">Enddatum nicht angegeben</div>`;
-  const badge = list && !onSale ? "" : `<span class="badge">${free || g.disc === 100 ? "GRATIS" : "−" + g.disc + "%"}</span>`;
+  const newFree = mode === "new" && isFree(g);
+  const badge = newFree ? `<span class="badge">GRATIS</span>` : list && !onSale ? "" : `<span class="badge">${free || g.disc === 100 ? "GRATIS" : "−" + g.disc + "%"}</span>`;
   const img = px(g.img, 616) || px(g.img2, 616), fb2 = px(g.img2, 616);
   const fb = fb2 && fb2 !== img ? ` data-fb="${esc(fb2)}"` : "";
-  return `<article class="c${free ? " free" : ""}" data-id="${g.id ?? ""}" tabindex="0">
+  return `<article class="c${free || newFree ? " free" : ""}" data-id="${g.id ?? ""}" tabindex="0">
     <div class="pic">${img ? `<img loading="lazy" src="${esc(img)}" alt=""${fb}>` : ""}${badge}${g.id ? '<span class="play">▶ Bilder & Trailer</span>' : ""}</div>
     <div class="b"><h3>${esc(g.name)}</h3>${price}${rel}${end}<div class="acts">${links(g)}</div></div></article>`;
 }
@@ -86,9 +100,9 @@ function draw() {
     h += `<div class="grid">${dl.slice(0, limit).map((g) => card(g, "deal")).join("")}</div>`;
     if (dl.length > limit) h += `<button class="more" id="more">Mehr anzeigen (${dl.length - limit})</button>`;
   } else if (tab === "new") {
-    const nw = f(data.fresh || []);
+    const nw = f(data.fresh || []).slice().sort(sortNew);
     const days = Number(data.freshDays) || 14;
-    h += `<h2>Neu auf Steam <small>${nw.length} · beliebte Neuerscheinungen der letzten ${days} Tage</small></h2>`;
+    h += `<h2>Neu auf Steam <small>${nw.length} · letzte ${days} Tage · Gratis zuerst, dann höchster Rabatt</small></h2>`;
     h += nw.length
       ? `<div class="grid">${nw.slice(0, limit).map((g) => card(g, "new")).join("")}</div>`
       : `<p class="msg">${data.fresh ? "In den letzten " + days + " Tagen ist nichts Beliebtes neu erschienen." : "Neue Spiele gibt es ab der nächsten Aktualisierung."}</p>`;
