@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171a21">
+<title>Steam Deals live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#171a21;--band:#1b2838;--card:#202d3d;--line:#2f4157;--ink:#e6edf3;--mute:#8fa1b3;--gbg:#4c6b22;--g:#beee11;--blue:#66c0f4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header{background:var(--band);padding:22px 0 0;position:sticky;top:0;z-index:5;box-shadow:0 6px 20px #0006}
+h1{margin:0;font-size:clamp(28px,6vw,44px);line-height:1.05;font-weight:800}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.upd{color:var(--mute);font-size:14px}
+.ref{font:600 15px Figtree,sans-serif;background:#2a475e;color:var(--ink);border:0;border-radius:8px;min-height:40px;padding:8px 14px;cursor:pointer}
+.tools{display:flex;gap:10px;margin:14px 0 0;flex-wrap:wrap}
+.tools input{flex:1 1 200px;font:16px Figtree,sans-serif;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#0f1923;color:var(--ink)}
+nav{display:flex;gap:4px;margin-top:14px}
+nav button{font:700 16px Figtree,sans-serif;background:transparent;color:var(--mute);border:0;padding:12px 18px;min-height:44px;border-radius:8px 8px 0 0;cursor:pointer}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+h2{font-size:22px;margin:26px 0 12px}
+h2 small{color:var(--mute);font-weight:400;font-size:15px;margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:14px}
+.c{background:var(--card);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;border:1px solid transparent;transition:border-color .15s,transform .15s}
+.c:hover{border-color:var(--blue);transform:translateY(-2px)}
+.c.free{border-color:var(--g)}
+.pic{aspect-ratio:460/215;background:#0f1923 center/cover;position:relative}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.badge{position:absolute;right:8px;top:8px;background:var(--gbg);color:var(--g);font-weight:800;padding:3px 8px;border-radius:5px;font-size:17px}
+.play{position:absolute;left:8px;bottom:8px;background:#000a;border-radius:5px;padding:2px 8px;font-size:13px}
+.b{padding:12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.b h3{margin:0;font-size:16px;line-height:1.25}
+.pr{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.pr s{color:var(--mute);font-size:14px}
+.pr b{font-size:19px}
+.pr b.g{color:var(--g)}
+.end{font-size:14px;color:var(--mute)}
+.end strong{color:var(--ink)}
+.acts{display:flex;gap:8px;margin-top:auto;padding-top:6px}
+.btn{flex:1;text-align:center;text-decoration:none;font-weight:600;font-size:14px;min-height:42px;border-radius:7px;display:flex;align-items:center;justify-content:center;padding:6px}
+.app{background:linear-gradient(90deg,#06bfff,#2d73ff);color:#fff}
+.web{border:1px solid var(--line)}
+.msg{color:var(--mute);padding:28px 0}
+.sk{height:300px;border-radius:10px;background:linear-gradient(90deg,#1f2a37 0%,#26364a 50%,#1f2a37 100%);background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+.more{display:block;margin:20px auto 40px;font:600 16px Figtree,sans-serif;background:#2a475e;color:var(--ink);border:0;border-radius:8px;min-height:44px;padding:10px 22px;cursor:pointer}
+dialog{border:0;padding:0;background:var(--band);color:var(--ink);width:min(900px,100%);max-height:100dvh;border-radius:12px}
+dialog::backdrop{background:#000c}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;position:sticky;top:0;background:var(--band);z-index:2}
+.dh h3{margin:0;font-size:20px}
+.x{font-size:26px;background:none;border:0;color:var(--ink);min-width:44px;min-height:44px;cursor:pointer}
+.media{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;padding:0 16px}
+.media>*{flex:0 0 100%;scroll-snap-align:center;aspect-ratio:16/9;border-radius:8px;background:#000;width:100%}
+.media img{object-fit:cover}
+.db{padding:14px 16px 20px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tags span{background:#2a475e;border-radius:4px;padding:2px 8px;font-size:13px}
+footer{color:var(--mute);font-size:13px;padding:10px 0 40px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="row">
+      <h1>Steam Deals live</h1>
+      <div class="row"><span class="upd" id="upd">Lädt …</span><button class="ref" id="ref">Neu laden</button></div>
+    </div>
+    <div class="tools"><input id="q" type="search" placeholder="Spiel suchen" aria-label="Spiel suchen"></div>
+    <nav role="tablist">
+      <button role="tab" id="t-deals" aria-selected="true">Angebote</button>
+      <button role="tab" id="t-pop" aria-selected="false">Beliebt</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="grid" style="margin-top:24px"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
+</main>
+<footer class="wrap">Daten live aus dem Steam-Shop (Schweiz, CHF) und von GamerPower. Tippe auf ein Spiel für Bilder und Trailer.</footer>
+
+<dialog id="dlg">
+  <div class="dh"><h3 id="dt"></h3><button class="x" id="dx" aria-label="Schliessen">×</button></div>
+  <div class="media" id="dm"></div>
+  <div class="db" id="dd"></div>
+</dialog>
+
+<script>
+{
+const $ = (i) => document.getElementById(i);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (t) => new Date(t).toLocaleString("de-CH", {timeZone:"Europe/Zurich",weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const left = (t) => { const ms = t - Date.now(); if (ms <= 0) return "abgelaufen"; const d = Math.floor(ms/864e5), h = Math.floor(ms%864e5/36e5), m = Math.floor(ms%36e5/6e4); return d ? `${d} T ${h} Std` : `${h} Std ${m} Min`; };
+let data = null, tab = "deals", limit = 60;
+try { tab = localStorage.getItem("tab") || "deals"; } catch (e) {}
+
+function links(g) {
+  if (!g.id) return `<a class="btn app" href="${esc(g.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Gratis holen</a>`;
+  return `<a class="btn app" href="steam://store/${g.id}" onclick="event.stopPropagation()">In Steam-App öffnen</a>
+          <a class="btn web" href="https://store.steampowered.com/app/${g.id}/" target="_blank" rel="noopener" onclick="event.stopPropagation()">Im Shop</a>`;
+}
+function card(g, mode) {
+  const free = mode === "free";
+  const price = mode === "pop"
+    ? (g.disc > 0 && g.orig ? `<div class="pr"><s>${esc(g.orig)}</s><b>${esc(g.fin)}</b></div>` : `<div class="pr"><b>${esc(g.fin || g.orig || "")}</b></div>`)
+    : free
+      ? `<div class="pr">${g.orig ? `<s>${esc(g.orig)}</s>` : ""}<b class="g">Gratis</b>${g.dlc ? '<span class="end">DLC</span>' : ""}</div>`
+      : `<div class="pr"><s>${esc(g.orig)}</s><b>${esc(g.fin)}</b></div>`;
+  const onSale = g.disc > 0;
+  const end = mode === "pop" && !onSale ? "" : g.end
+    ? `<div class="end">${free ? "Gratis bis" : "Rabatt endet"} <strong>${esc(fmt(g.end))}</strong> · noch ${esc(left(g.end))}</div>`
+    : mode === "pop" ? "" : `<div class="end">Enddatum nicht angegeben</div>`;
+  const badge = mode === "pop" && !onSale ? "" : `<span class="badge">${free || g.disc === 100 ? "GRATIS" : "−" + g.disc + "%"}</span>`;
+  const fb = g.img2 ? ` onerror="this.onerror=null;this.src='${esc(g.img2)}'"` : "";
+  return `<article class="c${free ? " free" : ""}" data-id="${g.id ?? ""}" tabindex="0">
+    <div class="pic"><img loading="lazy" src="${esc(g.img)}" alt=""${fb}>${badge}${g.id ? '<span class="play">▶ Bilder & Trailer</span>' : ""}</div>
+    <div class="b"><h3>${esc(g.name)}</h3>${price}${end}<div class="acts">${links(g)}</div></div></article>`;
+}
+function draw() {
+  $("t-deals").setAttribute("aria-selected", tab === "deals");
+  $("t-pop").setAttribute("aria-selected", tab === "pop");
+  if (!data) return;
+  const q = $("q").value.trim().toLowerCase();
+  const f = (a) => a.filter((g) => g.name.toLowerCase().includes(q));
+  let h = "";
+  if (tab === "deals") {
+    const fr = f(data.free), dl = f(data.deals);
+    h += `<h2>Gratis zum Behalten <small>${fr.length}</small></h2>`;
+    h += fr.length ? `<div class="grid">${fr.map((g) => card(g, "free")).join("")}</div>` : `<p class="msg">Gerade ist kein Spiel gratis zum Behalten.</p>`;
+    h += `<h2>Reduziert <small>${dl.length} · höchster Rabatt zuerst</small></h2>`;
+    h += `<div class="grid">${dl.slice(0, limit).map((g) => card(g, "deal")).join("")}</div>`;
+    if (dl.length > limit) h += `<button class="more" id="more">Mehr anzeigen (${dl.length - limit})</button>`;
+  } else {
+    const p = f(data.popular);
+    h += `<h2>Beliebteste Spiele <small>${p.length}</small></h2><div class="grid">${p.map((g) => card(g, "pop")).join("")}</div>`;
+  }
+  $("main").innerHTML = h;
+  $("more")?.addEventListener("click", () => { limit += 60; draw(); });
+}
+async function load() {
+  $("upd").textContent = "Lädt …";
+  try {
+    const r = await fetch("/api/deals", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+    $("upd").textContent = "Aktualisiert " + new Date(data.updated).toLocaleTimeString("de-CH", {timeZone:"Europe/Zurich",hour:"2-digit",minute:"2-digit"});
+    draw();
+  } catch (e) {
+    $("upd").textContent = "Fehler";
+    $("main").innerHTML = `<p class="msg">Steam ist gerade nicht erreichbar. Versuch es gleich nochmal mit „Neu laden“.</p>`;
+  }
+}
+let hls = null;
+async function loadHls() {
+  if (window.Hls) return window.Hls;
+  await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  return window.Hls;
+}
+async function open(id) {
+  const d = $("dlg");
+  $("dt").textContent = "Lädt …"; $("dm").innerHTML = ""; $("dd").innerHTML = "";
+  d.showModal();
+  try {
+    const r = await fetch("/api/details?id=" + id);
+    const x = await r.json();
+    if (x.error) throw new Error(x.error);
+    $("dt").textContent = x.name;
+    const m = x.movies[0];
+    let media = "";
+    if (m && (m.mp4 || m.webm)) media += `<video controls playsinline preload="metadata" poster="${esc(m.thumb)}">${m.webm ? `<source src="${esc(m.webm)}" type="video/webm">` : ""}${m.mp4 ? `<source src="${esc(m.mp4)}" type="video/mp4">` : ""}</video>`;
+    else if (m && m.hls) media += `<video id="hv" controls playsinline preload="metadata" poster="${esc(m.thumb)}"></video>`;
+    media += x.shots.map((s) => `<img loading="lazy" src="${esc(s)}" alt="">`).join("");
+    $("dm").innerHTML = media || `<img src="${esc(x.header)}" alt="">`;
+    if (m && !m.mp4 && !m.webm && m.hls) {
+      const v = $("hv");
+      if (v.canPlayType("application/vnd.apple.mpegurl")) v.src = m.hls;
+      else { try { const H = await loadHls(); if (H?.isSupported()) { hls?.destroy(); hls = new H(); hls.loadSource(m.hls); hls.attachMedia(v); } } catch (e) {} }
+    }
+    const all = [...(data?.free || []), ...(data?.deals || []), ...(data?.popular || [])];
+    const g = all.find((a) => a.id === x.id) || { id: x.id };
+    $("dd").innerHTML = `<div class="tags">${x.genres.map((t) => `<span>${esc(t)}</span>`).join("")}</div>
+      <p>${esc(x.text)}</p><p class="end">${esc(x.dev)}${x.release ? " · " + esc(x.release) : ""}</p>
+      <div class="acts">${links(g)}</div>`;
+  } catch (e) {
+    $("dt").textContent = "Details nicht verfügbar";
+  }
+}
+function close() { const v = $("dm").querySelector("video"); v?.pause(); hls?.destroy(); hls = null; $("dlg").close(); }
+$("dx").addEventListener("click", close);
+$("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) close(); });
+$("dlg").addEventListener("close", () => { $("dm").querySelector("video")?.pause(); });
+$("main").addEventListener("click", (e) => { const c = e.target.closest(".c"); if (c?.dataset.id) open(c.dataset.id); });
+$("main").addEventListener("keydown", (e) => { const c = e.target.closest(".c"); if (e.key === "Enter" && c?.dataset.id) open(c.dataset.id); });
+const setTab = (t) => { tab = t; limit = 60; try { localStorage.setItem("tab", t); } catch (e) {} draw(); scrollTo(0, 0); };
+$("t-deals").addEventListener("click", () => setTab("deals"));
+$("t-pop").addEventListener("click", () => setTab("pop"));
+$("q").addEventListener("input", draw);
+$("ref").addEventListener("click", load);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && data && Date.now() - data.updated > 6e5) load(); });
+setInterval(() => { if (data && !$("dlg").open) draw(); }, 60000);
+draw(); load();
+}
+</script>
+</body>
+</html>
