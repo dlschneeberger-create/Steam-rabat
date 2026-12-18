@@ -1,7 +1,7 @@
 // Details zu einem Spiel: Beschreibung, Screenshots, Trailer
 export default async (req) => {
   const id = new URL(req.url).searchParams.get("id");
-  if (!/^\d+$/.test(id || "")) return new Response("bad id", { status: 400 });
+  if (!/^\d{1,10}$/.test(id || "")) return Response.json({ error: "bad id" }, { status: 400 });
   try {
     const r = await fetch(`https://store.steampowered.com/api/appdetails?appids=${id}&cc=ch&l=german`, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; steam-deals-live/1.0)" },
@@ -32,7 +32,8 @@ export default async (req) => {
       headers: { "netlify-cdn-cache-control": "public, durable, s-maxage=86400" },
     });
   } catch (e) {
-    return Response.json({ error: String(e) }, { status: 502 });
+    console.log("details error", String(e));
+    return Response.json({ error: "unavailable" }, { status: 502 }); // keine internen Details nach aussen
   }
 };
 

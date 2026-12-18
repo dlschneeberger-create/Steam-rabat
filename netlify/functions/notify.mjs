@@ -30,13 +30,15 @@ export default async (req, context) => {
   if (first || (!newFree.length && !newBig.length)) return;
 
   const until = (g) => g.end ? " bis " + new Date(g.end).toLocaleString("de-CH", { timeZone: "Europe/Zurich", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  // Bild über das eigene Bild-CDN, damit Steam die IP nicht sieht
+  const pic = (g) => g.img ? `${SITE}/.netlify/images?url=${encodeURIComponent(g.img)}&w=616&fm=webp` : undefined;
   const link = (g) => (g.id ? `https://store.steampowered.com/app/${g.id}/` : g.url || "/");
 
   const freeMsg = newFree.length === 1
-    ? { title: "Neu gratis auf Steam", body: `${newFree[0].name} – gratis zum Behalten${until(newFree[0])}`, url: link(newFree[0]), image: newFree[0].img, tag: "free-" + freeKey(newFree[0]) }
+    ? { title: "Neu gratis auf Steam", body: `${newFree[0].name} – gratis zum Behalten${until(newFree[0])}`, url: link(newFree[0]), image: pic(newFree[0]), tag: "free-" + freeKey(newFree[0]) }
     : newFree.length ? { title: `${newFree.length} neue Gratis-Spiele`, body: newFree.slice(0, 4).map((g) => g.name).join(", "), url: "/", tag: "free-many" } : null;
   const dealMsg = newBig.length === 1
-    ? { title: `−${newBig[0].disc}% auf ${newBig[0].name}`, body: `Jetzt ${newBig[0].fin} statt ${newBig[0].orig}${until(newBig[0])}`, url: link(newBig[0]), image: newBig[0].img, tag: "deal-" + newBig[0].id }
+    ? { title: `−${newBig[0].disc}% auf ${newBig[0].name}`, body: `Jetzt ${newBig[0].fin} statt ${newBig[0].orig}${until(newBig[0])}`, url: link(newBig[0]), image: pic(newBig[0]), tag: "deal-" + newBig[0].id }
     : newBig.length ? { title: `${newBig.length} beliebte Spiele stark reduziert`, body: newBig.slice(0, 4).map((g) => `${g.name} −${g.disc}%`).join(", "), url: "/", tag: "deal-many" } : null;
 
   const store = subs();

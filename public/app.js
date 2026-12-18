@@ -1,0 +1,207 @@
+{
+const $ = (i) => document.getElementById(i);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (t) => new Date(t).toLocaleString("de-CH", {timeZone:"Europe/Zurich",weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const left = (t) => { const ms = t - Date.now(); if (ms <= 0) return "abgelaufen"; const d = Math.floor(ms/864e5), h = Math.floor(ms%864e5/36e5), m = Math.floor(ms%36e5/6e4); return d ? `${d} T ${h} Std` : `${h} Std ${m} Min`; };
+// Datenschutz: Bilder laufen über das Netlify-Bild-CDN dieser Seite, Steam sieht so die IP der Besucher nicht.
+// Nur bekannte Bild-Server sind erlaubt (dieselbe Liste steht in netlify.toml).
+const IMG_HOST = /^(shared|cdn|store|media)\.(akamai|fastly|cloudflare)\.steamstatic\.com$|^steamcdn-a\.akamaihd\.net$|^www\.gamerpower\.com$/;
+const px = (u, w) => { try { const x = new URL(u); if (x.protocol !== "https:" || !IMG_HOST.test(x.hostname)) return ""; return `/.netlify/images?url=${encodeURIComponent(x.href)}&w=${w}&fm=webp&q=75`; } catch (e) { return ""; } };
+let data = null, tab = "deals", limit = 60;
+try { tab = localStorage.getItem("tab") === "pop" ? "pop" : "deals"; } catch (e) {}
+
+// Handy: steam:// gibt es dort nicht – der normale Shop-Link öffnet die Steam-App (Universal Link), falls installiert
+const MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function links(g) {
+  if (!g.id) return /^https:\/\//.test(g.url || "") ? `<a class="btn app" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">Gratis holen</a>` : "";
+  const shop = `https://store.steampowered.com/app/${g.id}/`;
+  if (MOBILE) return `<a class="btn app" href="${shop}">In Steam öffnen</a>`;
+  return `<a class="btn app" href="steam://store/${g.id}">In Steam-App öffnen</a>
+          <a class="btn web" href="${shop}" target="_blank" rel="noopener noreferrer">Im Shop</a>`;
+}
+function card(g, mode) {
+  const free = mode === "free";
+  const price = mode === "pop"
+    ? (g.disc > 0 && g.orig ? `<div class="pr"><s>${esc(g.orig)}</s><b>${esc(g.fin)}</b></div>` : `<div class="pr"><b>${esc(g.fin || g.orig || "")}</b></div>`)
+    : free
+      ? `<div class="pr">${g.orig ? `<s>${esc(g.orig)}</s>` : ""}<b class="g">Gratis</b>${g.dlc ? '<span class="end">DLC</span>' : ""}</div>`
+      : `<div class="pr"><s>${esc(g.orig)}</s><b>${esc(g.fin)}</b></div>`;
+  const onSale = g.disc > 0;
+  const end = mode === "pop" && !onSale ? "" : g.end
+    ? `<div class="end">${free ? "Gratis bis" : "Rabatt endet"} <strong>${esc(fmt(g.end))}</strong> · noch <span class="left" data-end="${Number(g.end)}">${esc(left(g.end))}</span></div>`
+    : mode === "pop" ? "" : `<div class="end">Enddatum nicht angegeben</div>`;
+  const badge = mode === "pop" && !onSale ? "" : `<span class="badge">${free || g.disc === 100 ? "GRATIS" : "−" + g.disc + "%"}</span>`;
+  const img = px(g.img, 616) || px(g.img2, 616), fb2 = px(g.img2, 616);
+  const fb = fb2 && fb2 !== img ? ` data-fb="${esc(fb2)}"` : "";
+  return `<article class="c${free ? " free" : ""}" data-id="${g.id ?? ""}" tabindex="0">
+    <div class="pic">${img ? `<img loading="lazy" src="${esc(img)}" alt=""${fb}>` : ""}${badge}${g.id ? '<span class="play">▶ Bilder & Trailer</span>' : ""}</div>
+    <div class="b"><h3>${esc(g.name)}</h3>${price}${end}<div class="acts">${links(g)}</div></div></article>`;
+}
+function draw() {
+  $("t-deals").setAttribute("aria-selected", tab === "deals");
+  $("t-pop").setAttribute("aria-selected", tab === "pop");
+  if (!data) return;
+  const q = $("q").value.trim().toLowerCase();
+  const f = (a) => a.filter((g) => g.name.toLowerCase().includes(q));
+  let h = "";
+  if (tab === "deals") {
+    const fr = f(data.free), dl = f(data.deals);
+    h += `<h2>Gratis zum Behalten <small>${fr.length}</small></h2>`;
+    h += fr.length ? `<div class="grid">${fr.map((g) => card(g, "free")).join("")}</div>` : `<p class="msg">Gerade ist kein Spiel gratis zum Behalten.</p>`;
+    h += `<h2>Reduziert <small>${dl.length} · höchster Rabatt zuerst</small></h2>`;
+    h += `<div class="grid">${dl.slice(0, limit).map((g) => card(g, "deal")).join("")}</div>`;
+    if (dl.length > limit) h += `<button class="more" id="more">Mehr anzeigen (${dl.length - limit})</button>`;
+  } else {
+    const p = f(data.popular);
+    h += `<h2>Beliebteste Spiele <small>${p.length}</small></h2><div class="grid">${p.map((g) => card(g, "pop")).join("")}</div>`;
+  }
+  $("main").innerHTML = h;
+  $("more")?.addEventListener("click", () => { limit += 60; draw(); });
+}
+async function load() {
+  $("upd").textContent = "Lädt …";
+  try {
+    const r = await fetch("/api/deals", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+    $("upd").textContent = "Aktualisiert " + new Date(data.updated).toLocaleTimeString("de-CH", {timeZone:"Europe/Zurich",hour:"2-digit",minute:"2-digit"});
+    draw();
+  } catch (e) {
+    // Bereits geladene Liste behalten, nur den Fehler melden
+    $("upd").textContent = data ? "Aktualisieren fehlgeschlagen" : "Fehler";
+    if (!data) $("main").innerHTML = `<p class="msg">Steam ist gerade nicht erreichbar. Versuch es gleich nochmal mit „Neu laden“.</p>`;
+  }
+}
+let hls = null;
+async function loadHls() {
+  if (window.Hls) return window.Hls;
+  await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  return window.Hls;
+}
+// Videos nur von Steams eigenen Servern über https abspielen
+const okVideo = (u) => { try { const x = new URL(u); return x.protocol === "https:" && /(^|\.)steamstatic\.com$|(^|\.)akamaihd\.net$/.test(x.hostname); } catch (e) { return false; } };
+async function playTrailer(m, my) {
+  const v = document.createElement("video");
+  v.controls = true; v.playsInline = true; v.autoplay = true; v.preload = "auto";
+  $("tr").replaceWith(v);
+  if (okVideo(m.mp4) || okVideo(m.webm)) {
+    if (okVideo(m.webm) && v.canPlayType("video/webm")) v.src = m.webm; else v.src = m.mp4 || m.webm;
+  } else if (v.canPlayType("application/vnd.apple.mpegurl")) {
+    v.src = m.hls;
+  } else {
+    try { const H = await loadHls(); if (my !== openSeq) return; if (H?.isSupported()) { hls?.destroy(); hls = new H(); hls.loadSource(m.hls); hls.attachMedia(v); } } catch (e) {}
+  }
+  v.play?.().catch(() => {});
+}
+let openSeq = 0;
+async function open(id) {
+  const d = $("dlg"), my = ++openSeq;
+  cleanup();
+  $("dt").textContent = "Lädt …"; $("dm").innerHTML = ""; $("dd").innerHTML = "";
+  if (!d.open) d.showModal();
+  try {
+    const r = await fetch("/api/details?id=" + encodeURIComponent(id));
+    const x = await r.json();
+    if (my !== openSeq || !d.open) return; // inzwischen geschlossen oder anderes Spiel geöffnet
+    if (x.error) throw new Error(x.error);
+    $("dt").textContent = x.name;
+    // Trailer: erst beim Antippen wird etwas von Steam geladen
+    const m = x.movies.find((v) => okVideo(v.mp4) || okVideo(v.webm) || okVideo(v.hls));
+    let media = "";
+    if (m) media += `<button class="trailer" id="tr" type="button">${px(m.thumb, 1280) ? `<img src="${esc(px(m.thumb, 1280))}" alt="">` : ""}<span>Trailer abspielen</span></button>`;
+    media += x.shots.map((s) => px(s, 1280)).filter(Boolean).map((s) => `<img loading="lazy" src="${esc(s)}" alt="">`).join("");
+    if (!media && px(x.header, 920)) media = `<img src="${esc(px(x.header, 920))}" alt="">`;
+    $("dm").innerHTML = media;
+    $("tr")?.addEventListener("click", () => playTrailer(m, my));
+    const all = [...(data?.free || []), ...(data?.deals || []), ...(data?.popular || [])];
+    const g = all.find((a) => a.id === x.id) || { id: x.id };
+    $("dd").innerHTML = `<div class="tags">${x.genres.map((t) => `<span>${esc(t)}</span>`).join("")}</div>
+      <p>${esc(x.text)}</p><p class="end">${esc(x.dev)}${x.release ? " · " + esc(x.release) : ""}</p>
+      <div class="acts">${links(g)}</div>`;
+  } catch (e) {
+    if (my === openSeq) $("dt").textContent = "Details nicht verfügbar";
+  }
+}
+// Video stoppen und Player aufräumen – auch beim Schliessen per Wischen oder Esc
+function cleanup() { $("dm").querySelectorAll("video").forEach((v) => { v.pause(); v.removeAttribute("src"); }); hls?.destroy(); hls = null; }
+function close() { openSeq++; $("dlg").close(); }
+$("dx").addEventListener("click", close);
+$("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) close(); });
+$("dlg").addEventListener("close", () => { openSeq++; cleanup(); $("dm").innerHTML = ""; });
+// Ersatzbild, falls das grosse Bild nicht lädt (ohne Inline-Code)
+document.addEventListener("error", (e) => { const i = e.target; if (i.tagName === "IMG" && i.dataset.fb) { const f = i.dataset.fb; delete i.dataset.fb; i.src = f; } }, true);
+$("main").addEventListener("click", (e) => { if (e.target.closest("a")) return; const c = e.target.closest(".c"); if (c?.dataset.id) open(c.dataset.id); });
+$("main").addEventListener("keydown", (e) => { const c = e.target.closest(".c"); if (e.key === "Enter" && c?.dataset.id) open(c.dataset.id); });
+const setTab = (t) => { tab = t; limit = 60; try { localStorage.setItem("tab", t); } catch (e) {} draw(); scrollTo(0, 0); };
+$("t-deals").addEventListener("click", () => setTab("deals"));
+$("t-pop").addEventListener("click", () => setTab("pop"));
+$("q").addEventListener("input", draw);
+$("ref").addEventListener("click", load);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && data && Date.now() - data.updated > 6e5) load(); });
+// Countdowns jede Minute nachführen, ohne die ganze Liste neu zu bauen
+setInterval(() => { document.querySelectorAll(".left[data-end]").forEach((s) => { s.textContent = left(Number(s.dataset.end)); }); }, 60000);
+draw(); load();
+
+// ---- Benachrichtigungen ----
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const CAN = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+let reg = null, cur = null;
+const b64 = (s) => { const p = "=".repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
+async function nstate() {
+  if (CAN) { reg = await navigator.serviceWorker.register("/sw.js").catch(() => null); cur = await reg?.pushManager.getSubscription().catch(() => null); }
+  $("bell").classList.toggle("on", !!cur);
+  $("bellt").textContent = cur ? "Alarm an" : "Alarm";
+}
+async function nopen() {
+  $("nmsg").textContent = "";
+  const hint = $("nhint");
+  hint.innerHTML = "";
+  let blocked = false;
+  if (IOS && !STANDALONE) { hint.innerHTML = `<p class="hint">Auf dem iPhone geht das nur, wenn die Seite auf dem Home-Bildschirm liegt: In Safari auf <b>Teilen</b> tippen, dann <b>Zum Home-Bildschirm</b>. Danach die App von dort öffnen und hier einschalten.</p>`; blocked = true; }
+  else if (!CAN) { hint.innerHTML = `<p class="hint">Dieser Browser kann leider keine Benachrichtigungen empfangen.</p>`; blocked = true; }
+  else if (Notification.permission === "denied") { hint.innerHTML = `<p class="hint">Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Einstellungen deines Geräts und versuch es nochmal.</p>`; }
+  $("non").hidden = blocked;
+  $("noff").hidden = !cur;
+  $("non").textContent = cur ? "Einstellungen speichern" : "Einschalten";
+  if (cur) {
+    try { const r = await fetch("/api/subscribe?endpoint=" + encodeURIComponent(cur.endpoint)); const j = await r.json(); if (j.prefs) { $("pf").checked = j.prefs.free; $("pd").checked = j.prefs.deals; } } catch (e) {}
+  }
+  $("np").showModal();
+}
+async function non() {
+  if (!$("pf").checked && !$("pd").checked) { $("nmsg").textContent = "Hake mindestens eine Art von Nachricht an."; return; }
+  const btn = $("non"); btn.disabled = true; $("nmsg").textContent = "Einen Moment …";
+  try {
+    if (Notification.permission !== "granted") {
+      const p = await Notification.requestPermission();
+      if (p !== "granted") throw new Error("Du hast die Benachrichtigungen nicht erlaubt.");
+    }
+    reg = reg || await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+    if (!cur) {
+      const { publicKey } = await (await fetch("/api/subscribe")).json();
+      cur = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(publicKey) });
+    }
+    const r = await fetch("/api/subscribe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: cur.toJSON(), prefs: { free: $("pf").checked, deals: $("pd").checked } }) });
+    if (!r.ok) throw new Error("Speichern hat nicht geklappt.");
+    $("nmsg").textContent = "Ist eingeschaltet. Du bekommst gleich eine Test-Nachricht.";
+    $("noff").hidden = false; $("non").textContent = "Einstellungen speichern";
+  } catch (e) {
+    $("nmsg").textContent = e.message || "Hat nicht geklappt.";
+  }
+  btn.disabled = false; nstate();
+}
+async function noff() {
+  try {
+    if (cur) { await fetch("/api/subscribe", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: cur.toJSON() }) }); await cur.unsubscribe(); }
+    cur = null; $("nmsg").textContent = "Ausgeschaltet."; $("noff").hidden = true; $("non").textContent = "Einschalten";
+  } catch (e) { $("nmsg").textContent = "Hat nicht geklappt."; }
+  nstate();
+}
+$("bell").addEventListener("click", nopen);
+$("nx").addEventListener("click", () => $("np").close());
+$("non").addEventListener("click", non);
+$("noff").addEventListener("click", noff);
+nstate();
+}

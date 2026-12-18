@@ -17,7 +17,10 @@ self.addEventListener("push", (e) => {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL(e.notification.data?.url || "/", self.location.origin).href;
+  // Nur eigene Seite, Steam-Shop oder GamerPower öffnen – nichts anderes
+  let url = new URL(e.notification.data?.url || "/", self.location.origin);
+  const ok = url.origin === self.location.origin || (url.protocol === "https:" && /^(store\.steampowered\.com|www\.gamerpower\.com)$/.test(url.hostname));
+  url = ok ? url.href : self.location.origin + "/";
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     if (url.startsWith(self.location.origin)) {
