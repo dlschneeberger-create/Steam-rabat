@@ -100,10 +100,14 @@ const left = (t) => { const ms = t - Date.now(); if (ms <= 0) return "abgelaufen
 let data = null, tab = "deals", limit = 60;
 try { tab = localStorage.getItem("tab") || "deals"; } catch (e) {}
 
+// Handy: steam:// gibt es dort nicht – der normale Shop-Link öffnet die Steam-App (Universal Link), falls installiert
+const MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function links(g) {
   if (!g.id) return `<a class="btn app" href="${esc(g.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Gratis holen</a>`;
+  const shop = `https://store.steampowered.com/app/${g.id}/`;
+  if (MOBILE) return `<a class="btn app" href="${shop}" onclick="event.stopPropagation()">In Steam öffnen</a>`;
   return `<a class="btn app" href="steam://store/${g.id}" onclick="event.stopPropagation()">In Steam-App öffnen</a>
-          <a class="btn web" href="https://store.steampowered.com/app/${g.id}/" target="_blank" rel="noopener" onclick="event.stopPropagation()">Im Shop</a>`;
+          <a class="btn web" href="${shop}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Im Shop</a>`;
 }
 function card(g, mode) {
   const free = mode === "free";
