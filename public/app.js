@@ -1,9 +1,10 @@
 {
 const $ = (i) => document.getElementById(i);
 
-// ---- Version: bei jeder Änderung hochzählen, dann sieht man in der App, ob das Update angekommen ist ----
-const VERSION = "1.5";
+// ---- Version: steht in index.html (meta app-version) und in version.json – bei jeder Änderung beide hochzählen ----
+const VERSION = document.querySelector('meta[name="app-version"]')?.content || "?";
 const CHANGES = [
+  ["1.6", "18.12.2026", ["Hinweis oben, sobald eine neue Version online ist", "Funktioniert auch ohne Internet mit der zuletzt geladenen Liste", "Knopf „App teilen“ für Kollegen", "Zwischenspeicher lässt sich nicht mehr umgehen (Schutz für Steam-Abfragen)", "Richtiges App-Symbol auf dem iPhone"]],
   ["1.5", "18.12.2026", ["Versionsnummer und diese Liste", "Kein fremder Video-Abspieler mehr, Trailer nur noch vom Browser selbst", "Seite erscheint nicht in Google und anderen Suchmaschinen", "Schutz gegen zu viele Anfragen in kurzer Zeit"]],
   ["1.4", "18.12.2026", ["Sicherheits-Regeln gegen eingeschleusten Code", "Bilder über Netlify statt direkt von Steam", "Keine Google-Schrift mehr", "Trailer laden erst beim Antippen", "Seite Datenschutz"]],
   ["1.3", "18.12.2026", ["Fehler behoben: Enddaten, abgelaufene Aktionen, leere Liste bei Steam-Ausfall, Video lief weiter"]],
@@ -69,18 +70,27 @@ function draw() {
   $("main").innerHTML = h;
   $("more")?.addEventListener("click", () => { limit += 60; draw(); });
 }
+const hhmm = (t) => new Date(t).toLocaleString("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit", ...(Date.now() - t > 864e5 ? { day: "numeric", month: "short" } : {}) });
 async function load() {
   $("upd").textContent = "Lädt …";
+  $("upd").classList.remove("offline");
   try {
     const r = await fetch("/api/deals", { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
-    data = await r.json();
-    $("upd").textContent = "Aktualisiert " + new Date(data.updated).toLocaleTimeString("de-CH", {timeZone:"Europe/Zurich",hour:"2-digit",minute:"2-digit"});
+    const fresh = await r.json();
+    if (!Array.isArray(fresh?.deals) || !Array.isArray(fresh?.free) || !Array.isArray(fresh?.popular)) throw new Error("bad data");
+    data = fresh;
+    // Kommt die Liste aus dem Speicher (kein Internet), sieht man das am Zeitstempel
+    const fromCache = r.headers.get("x-from-cache") === "1";
+    $("upd").textContent = (fromCache ? "Offline · Stand " : "Aktualisiert ") + hhmm(data.updated);
+    $("upd").classList.toggle("offline", fromCache);
     draw();
   } catch (e) {
     // Bereits geladene Liste behalten, nur den Fehler melden
     $("upd").textContent = data ? "Aktualisieren fehlgeschlagen" : "Fehler";
-    if (!data) $("main").innerHTML = `<p class="msg">Steam ist gerade nicht erreichbar. Versuch es gleich nochmal mit „Neu laden“.</p>`;
+    if (!data) $("main").innerHTML = navigator.onLine === false
+      ? `<p class="msg">Kein Internet. Sobald du wieder online bist, lädt die Liste von selbst.</p>`
+      : `<p class="msg">Steam ist gerade nicht erreichbar. Versuch es gleich nochmal mit „Neu laden“.</p>`;
   }
 }
 let hls = null; // kein fremder Video-Abspieler mehr (Datenschutz): nur was der Browser selbst kann
@@ -148,10 +158,41 @@ $("t-deals").addEventListener("click", () => setTab("deals"));
 $("t-pop").addEventListener("click", () => setTab("pop"));
 $("q").addEventListener("input", draw);
 $("ref").addEventListener("click", load);
-document.addEventListener("visibilitychange", () => { if (!document.hidden && data && Date.now() - data.updated > 6e5) load(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return; checkUpdate(); if (data && Date.now() - data.updated > 6e5) load(); });
+addEventListener("online", load);
+
+// ---- Neue Version erkennen: version.json wird nie zwischengespeichert ----
+async function checkUpdate() {
+  try {
+    const r = await fetch("/version.json?t=" + Date.now(), { cache: "no-store" });
+    if (r.headers.get("x-from-cache") === "1") return;
+    const { version } = await r.json();
+    if (typeof version === "string" && /^[0-9.]{1,10}$/.test(version) && version !== VERSION) {
+      $("upv").textContent = version;
+      $("upbar").hidden = false;
+    }
+  } catch (e) {}
+}
+$("upbtn").addEventListener("click", async () => {
+  try { const rg = await navigator.serviceWorker?.getRegistration(); await rg?.update(); } catch (e) {}
+  location.reload();
+});
+setInterval(checkUpdate, 30 * 60000);
+
+// ---- App teilen (Link an Kollegen) ----
+$("share").addEventListener("click", async () => {
+  const url = location.origin + "/";
+  try {
+    if (navigator.share) { await navigator.share({ title: "Steam Deals live", text: "Gratis-Spiele und Rabatte auf Steam, live:", url }); return; }
+    await navigator.clipboard.writeText(url);
+    $("sharemsg").textContent = "Link kopiert.";
+  } catch (e) {
+    if (e?.name !== "AbortError") $("sharemsg").textContent = url;
+  }
+});
 // Countdowns jede Minute nachführen, ohne die ganze Liste neu zu bauen
 setInterval(() => { document.querySelectorAll(".left[data-end]").forEach((s) => { s.textContent = left(Number(s.dataset.end)); }); }, 60000);
-draw(); load();
+draw(); load(); checkUpdate();
 
 // ---- Benachrichtigungen ----
 const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -159,8 +200,11 @@ const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator
 const CAN = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 let reg = null, cur = null;
 const b64 = (s) => { const p = "=".repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
+// Service Worker immer frisch vom Server holen (updateViaCache), für Offline-Modus und Benachrichtigungen
+const swReady = "serviceWorker" in navigator ? navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => null) : Promise.resolve(null);
 async function nstate() {
-  if (CAN) { reg = await navigator.serviceWorker.register("/sw.js").catch(() => null); cur = await reg?.pushManager.getSubscription().catch(() => null); }
+  reg = await swReady;
+  if (CAN && reg) cur = await reg.pushManager.getSubscription().catch(() => null);
   $("bell").classList.toggle("on", !!cur);
   $("bellt").textContent = cur ? "Alarm an" : "Alarm";
 }
@@ -188,7 +232,7 @@ async function non() {
       const p = await Notification.requestPermission();
       if (p !== "granted") throw new Error("Du hast die Benachrichtigungen nicht erlaubt.");
     }
-    reg = reg || await navigator.serviceWorker.register("/sw.js");
+    reg = reg || await swReady || await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
     await navigator.serviceWorker.ready;
     if (!cur) {
       const { publicKey } = await (await fetch("/api/subscribe")).json();

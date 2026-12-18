@@ -29,7 +29,11 @@ export default async (req) => {
       header: d.header_image,
     };
     return Response.json(body, {
-      headers: { "netlify-cdn-cache-control": "public, durable, s-maxage=86400" },
+      headers: {
+        "netlify-cdn-cache-control": "public, durable, s-maxage=86400",
+        "netlify-vary": "query=id", // nur die Spiel-Nummer zählt, alles andere wird ignoriert
+        "x-content-type-options": "nosniff",
+      },
     });
   } catch (e) {
     console.log("details error", String(e));

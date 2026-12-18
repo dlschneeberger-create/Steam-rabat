@@ -166,6 +166,9 @@ export default async () => {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "public, max-age=0, must-revalidate",
       "netlify-cdn-cache-control": "public, durable, s-maxage=600, stale-while-revalidate=300",
+      // Angehängte ?zufall=… ignorieren: sonst könnte jemand den Zwischenspeicher umgehen und Steam über uns fluten
+      "netlify-vary": "query=none",
+      "x-content-type-options": "nosniff",
     },
   });
 };
