@@ -4,6 +4,7 @@ const $ = (i) => document.getElementById(i);
 // ---- Version: steht in index.html (meta app-version) und in version.json – bei jeder Änderung beide hochzählen ----
 const VERSION = document.querySelector('meta[name="app-version"]')?.content || "?";
 const CHANGES = [
+  ["1.8", "18.12.2026", ["Bilder wischen viel leichter: kurzer Schwung oder ein Achtel der Breite reicht, auch schräg mit dem Daumen", "Gleiten passt sich dem Schwung an", "Liste dahinter scrollt nicht mehr mit, wenn ein Spiel offen ist", "Kein Zoom mehr bei schnellem Doppeltipp", "Spielkarten bleiben nach dem Antippen nicht mehr blau umrandet", "Sichtbares Feedback beim Antippen", "Zum Aktualisieren herunterziehen (App vom Home-Bildschirm)", "„Suchen“ auf der Tastatur schliesst sie"]],
   ["1.7", "18.12.2026", ["Bilder und Trailer gleiten beim Wischen sauber zum nächsten Bild und rasten ein", "Pfeile und Zähler unter den Bildern", "Bilder laden erst kurz bevor sie drankommen (spart Datenvolumen)", "Kein blauer Rahmen mehr um das Schliessen-Kreuz beim Öffnen"]],
   ["1.6", "18.12.2026", ["Hinweis oben, sobald eine neue Version online ist", "Funktioniert auch ohne Internet mit der zuletzt geladenen Liste", "Knopf „App teilen“ für Kollegen", "Zwischenspeicher lässt sich nicht mehr umgehen (Schutz für Steam-Abfragen)", "Richtiges App-Symbol auf dem iPhone"]],
   ["1.5", "18.12.2026", ["Versionsnummer und diese Liste", "Kein fremder Video-Abspieler mehr, Trailer nur noch vom Browser selbst", "Seite erscheint nicht in Google und anderen Suchmaschinen", "Schutz gegen zu viele Anfragen in kurzer Zeit"]],
@@ -13,6 +14,8 @@ const CHANGES = [
   ["1.1", "18.12.2026", ["Knopf „In Steam öffnen“ funktioniert auf dem iPhone"]],
   ["1.0", "18.12.2026", ["Erste Version mit Live-Daten von Steam"]],
 ];
+// iOS zeigt das Antipp-Feedback (:active) nur, wenn die Seite auf Berührungen hört
+document.addEventListener("touchstart", () => {}, { passive: true });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = (t) => new Date(t).toLocaleString("de-CH", {timeZone:"Europe/Zurich",weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 const left = (t) => { const ms = t - Date.now(); if (ms <= 0) return "abgelaufen"; const d = Math.floor(ms/864e5), h = Math.floor(ms%864e5/36e5), m = Math.floor(ms%36e5/6e4); return d ? `${d} T ${h} Std` : `${h} Std ${m} Min`; };
@@ -179,48 +182,76 @@ function gallery(root) {
   };
   set(0, false);
   if (n < 2) return;
-  nav.querySelector(".gprev").addEventListener("click", () => set(i - 1));
-  nav.querySelector(".gnext").addEventListener("click", () => set(i + 1));
+  const go = (k) => { track.style.transitionDuration = ""; set(k); }; // Pfeile und Tastatur: normale Geschwindigkeit
+  nav.querySelector(".gprev").addEventListener("click", () => go(i - 1));
+  nav.querySelector(".gnext").addEventListener("click", () => go(i + 1));
 
-  let drag = false, lock = null, x0 = 0, y0 = 0, dx = 0, t0 = 0, w = 1, moved = false, last = 0, lastT = 0, vel = 0;
-  track.addEventListener("pointerdown", (e) => {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    drag = true; lock = null; moved = false; dx = 0; vel = 0;
-    x0 = last = e.clientX; y0 = e.clientY; t0 = lastT = performance.now(); w = root.clientWidth || 1;
-  });
-  track.addEventListener("pointermove", (e) => {
-    if (!drag) return;
-    const mx = e.clientX - x0, my = e.clientY - y0;
-    if (lock === null && (Math.abs(mx) > 6 || Math.abs(my) > 6)) {
-      lock = Math.abs(mx) > Math.abs(my) ? "x" : "y";
-      if (lock === "x") { try { track.setPointerCapture(e.pointerId); } catch (err) {} }
+  // Leichtgängig wie die Fotos-App:
+  // – schon ein kurzer Wisch (ca. 20 px, schnell) oder ein Achtel der Breite reicht
+  // – Schwung wird über die letzten 120 ms gemessen, auch wenn der Daumen kurz vor dem Loslassen bremst
+  // – schräges Wischen mit dem Daumen (Bogen) zählt noch als seitlich (bis ca. 58°)
+  // – auf Touch-Geräten mit Touch-Events, damit Safari den Wisch nicht als „nach unten scrollen“ abbricht
+  let drag = false, lock = null, x0 = 0, y0 = 0, dx = 0, t0 = 0, w = 1, moved = false, samples = [];
+  const start = (x, y) => {
+    drag = true; lock = null; moved = false; dx = 0;
+    x0 = x; y0 = y; t0 = performance.now(); w = root.clientWidth || 1; samples = [[t0, x]];
+  };
+  const move = (x, y) => {
+    if (!drag) return false;
+    const mx = x - x0, my = y - y0;
+    if (lock === null) {
+      if (Math.hypot(mx, my) < 5) return false;
+      lock = Math.abs(mx) * 1.6 >= Math.abs(my) ? "x" : "y";
     }
-    if (lock !== "x") return;
+    if (lock !== "x") return false;
     moved = true;
     const now = performance.now();
-    if (now > lastT) { vel = 0.8 * ((e.clientX - last) / (now - lastT)) + 0.2 * vel; last = e.clientX; lastT = now; }
+    samples.push([now, x]);
+    while (samples.length > 2 && now - samples[0][0] > 120) samples.shift();
     dx = mx;
     if ((i === 0 && dx > 0) || (i === n - 1 && dx < 0)) dx /= 3; // Widerstand am Anfang und Ende
     track.classList.remove("anim");
+    track.style.transitionDuration = "";
     track.style.transform = `translate3d(calc(${-i * 100}% + ${dx}px),0,0)`;
-  });
+    return true;
+  };
   const end = () => {
     if (!drag) return;
     drag = false;
     if (lock !== "x") return;
-    const fast = performance.now() - lastT < 80 ? vel : 0; // Schwung nur zählen, wenn der Finger noch in Bewegung war
-    let k = i;
-    if (dx < -w * 0.2 || fast < -0.3) k = i + 1;
-    else if (dx > w * 0.2 || fast > 0.3) k = i - 1;
-    set(k);
+    const now = performance.now();
+    const recent = samples.filter((p) => now - p[0] < 120);
+    const a = recent[0], z = recent[recent.length - 1];
+    const v = a && z && z[0] > a[0] ? (z[1] - a[1]) / (z[0] - a[0]) : 0; // px pro ms, minus = nach links
+    const quick = now - t0 < 300 && Math.abs(dx) > 18;
+    let dir = 0;
+    if (Math.abs(v) > 0.12) dir = v < 0 ? 1 : -1;                 // Schwung entscheidet
+    else if (Math.abs(dx) > w * 0.12) dir = dx < 0 ? 1 : -1;      // sonst die Strecke
+    else if (quick) dir = dx < 0 ? 1 : -1;                        // kurzer, schneller Wisch
+    // Je schneller der Schwung, desto schneller gleitet das Bild ins Ziel
+    const rest = Math.abs((dir ? w : 0) - Math.abs(dx));
+    const ms = Math.round(Math.max(160, Math.min(340, Math.abs(v) > 0.1 ? rest / Math.abs(v) * 1.6 : 300)));
+    track.style.transitionDuration = ms + "ms";
+    set(i + dir);
   };
-  track.addEventListener("pointerup", end);
-  track.addEventListener("pointercancel", end);
-  // Achtung: kein „lostpointercapture“ verwenden – das meldet auch das Umleiten des Fingers an die Galerie
-  // und würde das Ziehen sofort abbrechen.
+  if ("ontouchstart" in window) {
+    track.addEventListener("touchstart", (e) => { if (e.touches.length === 1) start(e.touches[0].clientX, e.touches[0].clientY); else drag = false; }, { passive: true });
+    track.addEventListener("touchmove", (e) => { if (drag && move(e.touches[0].clientX, e.touches[0].clientY) && e.cancelable) e.preventDefault(); }, { passive: false });
+    track.addEventListener("touchend", end);
+    track.addEventListener("touchcancel", end);
+  }
+  // Maus am Computer
+  // Maus erst „festhalten“, wenn wirklich seitlich gezogen wird – sonst kommt ein normaler Klick (z. B. auf den Trailer) nicht mehr an
+  track.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.button === 0) start(e.clientX, e.clientY); });
+  track.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;
+    if (move(e.clientX, e.clientY) && !track.hasPointerCapture(e.pointerId)) { try { track.setPointerCapture(e.pointerId); } catch (err) {} }
+  });
+  track.addEventListener("pointerup", (e) => { if (e.pointerType === "mouse") end(); });
+  track.addEventListener("pointercancel", (e) => { if (e.pointerType === "mouse") end(); });
   // Nach dem Wischen keinen versehentlichen Tipp auslösen (z. B. Trailer starten)
   track.addEventListener("click", (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
-  gal = { prev: () => set(i - 1), next: () => set(i + 1) };
+  gal = { prev: () => go(i - 1), next: () => go(i + 1) };
 }
 document.addEventListener("keydown", (e) => {
   if (!$("dlg").open || !gal || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
@@ -242,6 +273,7 @@ const setTab = (t) => { tab = t; limit = 60; try { localStorage.setItem("tab", t
 $("t-deals").addEventListener("click", () => setTab("deals"));
 $("t-pop").addEventListener("click", () => setTab("pop"));
 $("q").addEventListener("input", draw);
+$("q").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); }); // „Suchen“ auf der Tastatur schliesst sie
 $("ref").addEventListener("click", load);
 document.addEventListener("visibilitychange", () => { if (document.hidden) return; checkUpdate(); if (data && Date.now() - data.updated > 6e5) load(); });
 addEventListener("online", load);
@@ -348,6 +380,27 @@ $("ver").addEventListener("click", () => {
 });
 $("vx").addEventListener("click", () => $("vp").close());
 $("vp").addEventListener("click", (e) => { if (e.target === $("vp")) $("vp").close(); });
+// ---- Zum Aktualisieren herunterziehen (nur in der App vom Home-Bildschirm; im Browser kann Safari das selbst) ----
+if (STANDALONE) {
+  let py = null, ready = false;
+  const ind = $("ptr");
+  const anyOpen = () => !!document.querySelector("dialog[open]");
+  addEventListener("touchstart", (e) => { py = scrollY <= 0 && !anyOpen() && e.touches.length === 1 ? e.touches[0].clientY : null; ready = false; }, { passive: true });
+  addEventListener("touchmove", (e) => {
+    if (py === null) return;
+    const d = e.touches[0].clientY - py;
+    if (d <= 0 || scrollY > 0) { ind.classList.remove("show", "go"); ind.style.transform = ""; ready = false; return; }
+    ready = d > 90;
+    ind.textContent = ready ? "Loslassen zum Aktualisieren" : "Zum Aktualisieren ziehen";
+    ind.classList.add("show"); ind.classList.toggle("go", ready);
+    ind.style.transform = `translateY(${Math.min(d * 0.6, 80)}px)`;
+  }, { passive: true });
+  addEventListener("touchend", () => {
+    if (py === null) return;
+    py = null; ind.classList.remove("show", "go"); ind.style.transform = "";
+    if (ready) { ready = false; load(); checkUpdate(); }
+  });
+}
 $("bell").addEventListener("click", nopen);
 $("nx").addEventListener("click", () => $("np").close());
 $("non").addEventListener("click", non);

@@ -8,7 +8,7 @@ header{background:var(--band);padding:22px 0 0}
 h1{margin:0;font-size:clamp(28px,6vw,44px);line-height:1.05;font-weight:800}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 .upd{color:var(--mute);font-size:14px}
-.ref{font:600 15px var(--font);background:#2a475e;color:var(--ink);border:0;border-radius:8px;min-height:40px;padding:8px 14px;cursor:pointer}
+.ref{font:600 15px var(--font);background:#2a475e;color:var(--ink);border:0;border-radius:8px;min-height:44px;padding:8px 14px;cursor:pointer}
 .tools{display:flex;gap:10px;padding:12px 0 0;flex-wrap:wrap}
 .tools input{flex:1 1 200px;font:16px var(--font);min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#0f1923;color:var(--ink)}
 nav{display:flex;gap:4px;margin-top:14px}
@@ -19,7 +19,7 @@ h2{font-size:22px;margin:26px 0 12px}
 h2 small{color:var(--mute);font-weight:400;font-size:15px;margin-left:6px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:14px}
 .c{background:var(--card);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;border:1px solid transparent;transition:border-color .15s,transform .15s}
-.c:hover{border-color:var(--blue);transform:translateY(-2px)}
+@media (hover:hover){.c:hover{border-color:var(--blue);transform:translateY(-2px)}} /* nur mit Maus, sonst „klebt“ der Effekt auf dem Handy */
 .c.free{border-color:var(--g)}
 .pic{aspect-ratio:460/215;background:#0f1923 center/cover;position:relative}
 .pic img{width:100%;height:100%;object-fit:cover;display:block}
@@ -34,21 +34,22 @@ h2 small{color:var(--mute);font-weight:400;font-size:15px;margin-left:6px}
 .end{font-size:14px;color:var(--mute)}
 .end strong{color:var(--ink)}
 .acts{display:flex;gap:8px;margin-top:auto;padding-top:6px}
-.btn{flex:1;text-align:center;text-decoration:none;font-weight:600;font-size:14px;min-height:42px;border-radius:7px;display:flex;align-items:center;justify-content:center;padding:6px}
+.btn{flex:1;text-align:center;text-decoration:none;font-weight:600;font-size:14px;min-height:44px;border-radius:7px;display:flex;align-items:center;justify-content:center;padding:6px}
 .app{background:linear-gradient(90deg,#06bfff,#2d73ff);color:#fff}
 .web{border:1px solid var(--line)}
 .msg{color:var(--mute);padding:28px 0}
 .sk{height:300px;border-radius:10px;background:linear-gradient(90deg,#1f2a37 0%,#26364a 50%,#1f2a37 100%);background-size:200% 100%;animation:sh 1.2s infinite}
 @keyframes sh{to{background-position:-200% 0}}
 .more{display:block;margin:20px auto 40px;font:600 16px var(--font);background:#2a475e;color:var(--ink);border:0;border-radius:8px;min-height:44px;padding:10px 22px;cursor:pointer}
-dialog{border:0;padding:0;background:var(--band);color:var(--ink);width:min(900px,100%);max-height:100dvh;border-radius:12px}
+dialog{border:0;padding:0;background:var(--band);color:var(--ink);width:min(900px,100%);max-height:100dvh;border-radius:12px;overscroll-behavior:contain}
+html:has(dialog[open]){overflow:hidden} /* Liste dahinter scrollt nicht mit */
 dialog::backdrop{background:#000c}
 .dh{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;position:sticky;top:0;background:var(--band);z-index:2}
 .dh h3{margin:0;font-size:20px}
 .x{font-size:26px;background:none;border:0;color:var(--ink);min-width:44px;min-height:44px;cursor:pointer}
 .media{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none}
-.track{display:flex;touch-action:pan-y;will-change:transform}
-.track.anim{transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.track{display:flex;touch-action:pan-y pinch-zoom;will-change:transform}
+.track.anim{transition:transform .3s cubic-bezier(.2,.9,.3,1)}
 .slide{flex:0 0 100%;padding:0 16px}
 .slide>*{display:block;width:100%;aspect-ratio:16/9;border-radius:8px;background:#000;object-fit:cover;-webkit-user-drag:none}
 .gnav{display:flex;align-items:center;justify-content:center;gap:16px;padding:10px 0 0}
@@ -59,7 +60,7 @@ dialog::backdrop{background:#000c}
 .db{padding:14px 16px 20px}
 .tags{display:flex;gap:6px;flex-wrap:wrap}
 .tags span{background:#2a475e;border-radius:4px;padding:2px 8px;font-size:13px}
-footer{color:var(--mute);font-size:13px;padding:10px 0 40px}
+footer{color:var(--mute);font-size:13px;padding:10px 0 calc(40px + env(safe-area-inset-bottom))}
 .bell{display:flex;align-items:center;gap:6px}
 .bell svg{width:18px;height:18px}
 .bell.on{background:var(--gbg);color:var(--g)}
@@ -90,3 +91,15 @@ footer a{color:var(--blue)}
 .upbar button{display:block;width:100%;min-height:48px;border:0;background:none;color:#1b2838;font:700 16px var(--font);cursor:pointer;padding:10px 16px}
 .offline{color:#ffb454}
 .linkbtn{background:none;border:0;padding:0;color:var(--blue);font:inherit;cursor:pointer;text-decoration:underline}
+/* Touch: kein grauer Tipp-Kasten, kein Doppeltipp-Zoom, dafür sichtbares Feedback beim Antippen */
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+a,button,input,label,.c{touch-action:manipulation}
+.c{-webkit-user-select:none;user-select:none}
+.c:active{transform:scale(.985);border-color:var(--blue)}
+.ref:active,.more:active,.gnav button:active:not(:disabled),nav button:active,#np .main:active{filter:brightness(1.25);transform:scale(.97)}
+.btn:active{filter:brightness(1.15);transform:scale(.97)}
+.ref,.more,.gnav button,nav button,.btn,#np .main{transition:transform .08s,filter .08s}
+/* Zum Aktualisieren herunterziehen (in der App vom Home-Bildschirm) */
+.ptr{position:fixed;left:50%;top:calc(-44px + env(safe-area-inset-top));z-index:30;translate:-50% 0;background:#2a475e;color:var(--ink);font-size:14px;font-weight:600;padding:10px 16px;border-radius:20px;box-shadow:0 4px 14px #0008;opacity:0;transition:opacity .15s;pointer-events:none;white-space:nowrap}
+.ptr.show{opacity:1}
+.ptr.go{background:var(--gbg);color:var(--g)}
