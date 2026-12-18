@@ -1,17 +1,17 @@
-:root{--bg:#171a21;--band:#1b2838;--card:#202d3d;--line:#2f4157;--ink:#e6edf3;--mute:#8fa1b3;--gbg:#4c6b22;--g:#beee11;--blue:#66c0f4}
+:root{--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;--bg:#171a21;--band:#1b2838;--card:#202d3d;--line:#2f4157;--ink:#e6edf3;--mute:#8fa1b3;--gbg:#4c6b22;--g:#beee11;--blue:#66c0f4}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);overflow-x:clip}
 a{color:inherit}
 .wrap{max-width:1240px;margin:0 auto;padding:0 16px}
 header{background:var(--band);padding:22px 0 0;position:sticky;top:0;z-index:5;box-shadow:0 6px 20px #0006}
 h1{margin:0;font-size:clamp(28px,6vw,44px);line-height:1.05;font-weight:800}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 .upd{color:var(--mute);font-size:14px}
-.ref{font:600 15px inherit;background:#2a475e;color:var(--ink);border:0;border-radius:8px;min-height:40px;padding:8px 14px;cursor:pointer}
+.ref{font:600 15px var(--font);background:#2a475e;color:var(--ink);border:0;border-radius:8px;min-height:40px;padding:8px 14px;cursor:pointer}
 .tools{display:flex;gap:10px;margin:14px 0 0;flex-wrap:wrap}
-.tools input{flex:1 1 200px;font:16px inherit;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#0f1923;color:var(--ink)}
+.tools input{flex:1 1 200px;font:16px var(--font);min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#0f1923;color:var(--ink)}
 nav{display:flex;gap:4px;margin-top:14px}
-nav button{font:700 16px inherit;background:transparent;color:var(--mute);border:0;padding:12px 18px;min-height:44px;border-radius:8px 8px 0 0;cursor:pointer}
+nav button{font:700 16px var(--font);background:transparent;color:var(--mute);border:0;padding:12px 18px;min-height:44px;border-radius:8px 8px 0 0;cursor:pointer}
 nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 h2{font-size:22px;margin:26px 0 12px}
@@ -39,7 +39,7 @@ h2 small{color:var(--mute);font-weight:400;font-size:15px;margin-left:6px}
 .msg{color:var(--mute);padding:28px 0}
 .sk{height:300px;border-radius:10px;background:linear-gradient(90deg,#1f2a37 0%,#26364a 50%,#1f2a37 100%);background-size:200% 100%;animation:sh 1.2s infinite}
 @keyframes sh{to{background-position:-200% 0}}
-.more{display:block;margin:20px auto 40px;font:600 16px inherit;background:#2a475e;color:var(--ink);border:0;border-radius:8px;min-height:44px;padding:10px 22px;cursor:pointer}
+.more{display:block;margin:20px auto 40px;font:600 16px var(--font);background:#2a475e;color:var(--ink);border:0;border-radius:8px;min-height:44px;padding:10px 22px;cursor:pointer}
 dialog{border:0;padding:0;background:var(--band);color:var(--ink);width:min(900px,100%);max-height:100dvh;border-radius:12px}
 dialog::backdrop{background:#000c}
 .dh{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;position:sticky;top:0;background:var(--band);z-index:2}
@@ -58,7 +58,7 @@ footer{color:var(--mute);font-size:13px;padding:10px 0 40px}
 #np .db label{display:flex;gap:12px;align-items:center;min-height:44px;font-size:16px}
 #np input[type=checkbox]{width:22px;height:22px;accent-color:#5c7e10}
 #np .hint{background:#0f1923;border-radius:8px;padding:12px;color:var(--mute);font-size:15px}
-#np .main{width:100%;margin-top:12px;font:700 16px inherit;min-height:48px;border:0;border-radius:8px;cursor:pointer;background:linear-gradient(90deg,#06bfff,#2d73ff);color:#fff}
+#np .main{width:100%;margin-top:12px;font:700 16px var(--font);min-height:48px;border:0;border-radius:8px;cursor:pointer;background:linear-gradient(90deg,#06bfff,#2d73ff);color:#fff}
 #np .off{background:transparent;border:1px solid var(--line);color:var(--ink)}
 #nmsg{min-height:1.5em;color:var(--g);font-size:15px}
 header{padding-top:max(22px,env(safe-area-inset-top))}
@@ -73,3 +73,8 @@ footer a{color:var(--blue)}
 .legal h1{font-size:32px}
 .legal h2{font-size:20px;margin-top:28px}
 
+.ver{background:none;border:0;padding:6px 0;min-height:32px;color:var(--mute);font:600 13px/1 var(--font);cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.ver b{color:var(--g)}
+#vb h4{margin:18px 0 6px;font-size:16px}
+#vb ul{margin:0;padding-left:20px;color:var(--mute)}
+#vb li{margin:4px 0}

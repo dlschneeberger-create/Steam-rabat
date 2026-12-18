@@ -15,13 +15,16 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' blob: https://*.steamstatic.com https://*.akamaihd.net; connect-src 'self' https://*.steamstatic.com https://*.akamaihd.net; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' blob: https://*.steamstatic.com https://*.akamaihd.net; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
     Strict-Transport-Security = "max-age=63072000; includeSubDomains"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"
     Referrer-Policy = "no-referrer"
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), interest-cohort=()"
     Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Resource-Policy = "same-origin"
+    # Nicht in Google & Co. auftauchen – die Seite ist nur für Leute mit dem Link
+    X-Robots-Tag = "noindex, nofollow, noarchive"
 
 # Service Worker immer frisch holen, damit Sicherheits-Updates sofort ankommen
 [[headers]]

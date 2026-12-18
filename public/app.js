@@ -1,5 +1,16 @@
 {
 const $ = (i) => document.getElementById(i);
+
+// ---- Version: bei jeder Änderung hochzählen, dann sieht man in der App, ob das Update angekommen ist ----
+const VERSION = "1.5";
+const CHANGES = [
+  ["1.5", "18.12.2026", ["Versionsnummer und diese Liste", "Kein fremder Video-Abspieler mehr, Trailer nur noch vom Browser selbst", "Seite erscheint nicht in Google und anderen Suchmaschinen", "Schutz gegen zu viele Anfragen in kurzer Zeit"]],
+  ["1.4", "18.12.2026", ["Sicherheits-Regeln gegen eingeschleusten Code", "Bilder über Netlify statt direkt von Steam", "Keine Google-Schrift mehr", "Trailer laden erst beim Antippen", "Seite Datenschutz"]],
+  ["1.3", "18.12.2026", ["Fehler behoben: Enddaten, abgelaufene Aktionen, leere Liste bei Steam-Ausfall, Video lief weiter"]],
+  ["1.2", "18.12.2026", ["Alarm für neue Gratis-Spiele und grosse Rabatte", "App-Symbol für den Home-Bildschirm"]],
+  ["1.1", "18.12.2026", ["Knopf „In Steam öffnen“ funktioniert auf dem iPhone"]],
+  ["1.0", "18.12.2026", ["Erste Version mit Live-Daten von Steam"]],
+];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = (t) => new Date(t).toLocaleString("de-CH", {timeZone:"Europe/Zurich",weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 const left = (t) => { const ms = t - Date.now(); if (ms <= 0) return "abgelaufen"; const d = Math.floor(ms/864e5), h = Math.floor(ms%864e5/36e5), m = Math.floor(ms%36e5/6e4); return d ? `${d} T ${h} Std` : `${h} Std ${m} Min`; };
@@ -72,12 +83,7 @@ async function load() {
     if (!data) $("main").innerHTML = `<p class="msg">Steam ist gerade nicht erreichbar. Versuch es gleich nochmal mit „Neu laden“.</p>`;
   }
 }
-let hls = null;
-async function loadHls() {
-  if (window.Hls) return window.Hls;
-  await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
-  return window.Hls;
-}
+let hls = null; // kein fremder Video-Abspieler mehr (Datenschutz): nur was der Browser selbst kann
 // Videos nur von Steams eigenen Servern über https abspielen
 const okVideo = (u) => { try { const x = new URL(u); return x.protocol === "https:" && /(^|\.)steamstatic\.com$|(^|\.)akamaihd\.net$/.test(x.hostname); } catch (e) { return false; } };
 async function playTrailer(m, my) {
@@ -87,9 +93,14 @@ async function playTrailer(m, my) {
   if (okVideo(m.mp4) || okVideo(m.webm)) {
     if (okVideo(m.webm) && v.canPlayType("video/webm")) v.src = m.webm; else v.src = m.mp4 || m.webm;
   } else if (v.canPlayType("application/vnd.apple.mpegurl")) {
-    v.src = m.hls;
+    v.src = m.hls; // Browser, die dieses Format selbst können (z. B. Safari auf iPhone, iPad und Mac)
   } else {
-    try { const H = await loadHls(); if (my !== openSeq) return; if (H?.isSupported()) { hls?.destroy(); hls = new H(); hls.loadSource(m.hls); hls.attachMedia(v); } } catch (e) {}
+    // Browser kann dieses Format nicht: Trailer auf Steam ansehen statt fremden Code nachzuladen
+    const a = document.createElement("a");
+    a.className = "trailer"; a.href = `https://store.steampowered.com/app/${m.app || ""}/`; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.innerHTML = "<span>Trailer auf Steam ansehen</span>";
+    v.replaceWith(a);
+    return;
   }
   v.play?.().catch(() => {});
 }
@@ -112,7 +123,7 @@ async function open(id) {
     media += x.shots.map((s) => px(s, 1280)).filter(Boolean).map((s) => `<img loading="lazy" src="${esc(s)}" alt="">`).join("");
     if (!media && px(x.header, 920)) media = `<img src="${esc(px(x.header, 920))}" alt="">`;
     $("dm").innerHTML = media;
-    $("tr")?.addEventListener("click", () => playTrailer(m, my));
+    $("tr")?.addEventListener("click", () => playTrailer({ ...m, app: x.id }, my));
     const all = [...(data?.free || []), ...(data?.deals || []), ...(data?.popular || [])];
     const g = all.find((a) => a.id === x.id) || { id: x.id };
     $("dd").innerHTML = `<div class="tags">${x.genres.map((t) => `<span>${esc(t)}</span>`).join("")}</div>
@@ -199,6 +210,15 @@ async function noff() {
   } catch (e) { $("nmsg").textContent = "Hat nicht geklappt."; }
   nstate();
 }
+// ---- Version anzeigen ----
+$("ver").innerHTML = `Version <b>${esc(VERSION)}</b> · Was ist neu?`;
+$("ver").addEventListener("click", () => {
+  $("vt").textContent = `Version ${VERSION}`;
+  $("vb").innerHTML = CHANGES.map(([v, d, items]) => `<h4>Version ${esc(v)} <small class="upd">${esc(d)}</small></h4><ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`).join("");
+  $("vp").showModal();
+});
+$("vx").addEventListener("click", () => $("vp").close());
+$("vp").addEventListener("click", (e) => { if (e.target === $("vp")) $("vp").close(); });
 $("bell").addEventListener("click", nopen);
 $("nx").addEventListener("click", () => $("np").close());
 $("non").addEventListener("click", non);

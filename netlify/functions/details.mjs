@@ -37,4 +37,8 @@ export default async (req) => {
   }
 };
 
-export const config = { path: "/api/details" };
+export const config = {
+  path: "/api/details",
+  // höchstens 60 Spiel-Details pro Minute und Gerät
+  rateLimit: { action: "rate_limit", aggregateBy: ["ip", "domain"], windowSize: 60, windowLimit: 60 },
+};

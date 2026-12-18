@@ -16,7 +16,7 @@
 <header>
   <div class="wrap">
     <div class="row">
-      <h1>Steam Deals live</h1>
+      <div><h1>Steam Deals live</h1><button class="ver" id="ver" type="button">Version …</button></div>
       <div class="row"><span class="upd" id="upd">Lädt …</span><button class="ref" id="ref">Neu laden</button><button class="ref bell" id="bell" aria-label="Benachrichtigungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bellt">Alarm</span></button></div>
     </div>
     <div class="tools"><input id="q" type="search" placeholder="Spiel suchen" aria-label="Spiel suchen"></div>
@@ -36,6 +36,11 @@
   <div class="dh"><h3 id="dt"></h3><button class="x" id="dx" aria-label="Schliessen">×</button></div>
   <div class="media" id="dm"></div>
   <div class="db" id="dd"></div>
+</dialog>
+
+<dialog id="vp">
+  <div class="dh"><h3 id="vt">Was ist neu</h3><button class="x" id="vx" aria-label="Schliessen">×</button></div>
+  <div class="db" id="vb"></div>
 </dialog>
 
 <dialog id="np">

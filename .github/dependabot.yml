@@ -1,0 +1,8 @@
+# GitHub meldet und behebt Sicherheitslücken in den Programm-Bausteinen automatisch
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3

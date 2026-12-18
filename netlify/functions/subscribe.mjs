@@ -80,4 +80,9 @@ export default async (req) => {
   return json({ ok: true, prefs });
 };
 
-export const config = { path: "/api/subscribe", method: ["GET", "POST", "DELETE"] };
+export const config = {
+  path: "/api/subscribe",
+  method: ["GET", "POST", "DELETE"],
+  // höchstens 20 Anfragen pro Minute und Gerät
+  rateLimit: { action: "rate_limit", aggregateBy: ["ip", "domain"], windowSize: 60, windowLimit: 20 },
+};
