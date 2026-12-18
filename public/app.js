@@ -4,6 +4,7 @@ const $ = (i) => document.getElementById(i);
 // ---- Version: steht in index.html (meta app-version) und in version.json – bei jeder Änderung beide hochzählen ----
 const VERSION = document.querySelector('meta[name="app-version"]')?.content || "?";
 const CHANGES = [
+  ["1.7", "18.12.2026", ["Bilder und Trailer gleiten beim Wischen sauber zum nächsten Bild und rasten ein", "Pfeile und Zähler unter den Bildern", "Bilder laden erst kurz bevor sie drankommen (spart Datenvolumen)", "Kein blauer Rahmen mehr um das Schliessen-Kreuz beim Öffnen"]],
   ["1.6", "18.12.2026", ["Hinweis oben, sobald eine neue Version online ist", "Funktioniert auch ohne Internet mit der zuletzt geladenen Liste", "Knopf „App teilen“ für Kollegen", "Zwischenspeicher lässt sich nicht mehr umgehen (Schutz für Steam-Abfragen)", "Richtiges App-Symbol auf dem iPhone"]],
   ["1.5", "18.12.2026", ["Versionsnummer und diese Liste", "Kein fremder Video-Abspieler mehr, Trailer nur noch vom Browser selbst", "Seite erscheint nicht in Google und anderen Suchmaschinen", "Schutz gegen zu viele Anfragen in kurzer Zeit"]],
   ["1.4", "18.12.2026", ["Sicherheits-Regeln gegen eingeschleusten Code", "Bilder über Netlify statt direkt von Steam", "Keine Google-Schrift mehr", "Trailer laden erst beim Antippen", "Seite Datenschutz"]],
@@ -128,11 +129,13 @@ async function open(id) {
     $("dt").textContent = x.name;
     // Trailer: erst beim Antippen wird etwas von Steam geladen
     const m = x.movies.find((v) => okVideo(v.mp4) || okVideo(v.webm) || okVideo(v.hls));
-    let media = "";
-    if (m) media += `<button class="trailer" id="tr" type="button">${px(m.thumb, 1280) ? `<img src="${esc(px(m.thumb, 1280))}" alt="">` : ""}<span>Trailer abspielen</span></button>`;
-    media += x.shots.map((s) => px(s, 1280)).filter(Boolean).map((s) => `<img loading="lazy" src="${esc(s)}" alt="">`).join("");
-    if (!media && px(x.header, 920)) media = `<img src="${esc(px(x.header, 920))}" alt="">`;
-    $("dm").innerHTML = media;
+    const slides = [];
+    if (m) slides.push(`<button class="trailer" id="tr" type="button">${px(m.thumb, 1280) ? `<img src="${esc(px(m.thumb, 1280))}" alt="" draggable="false">` : ""}<span>Trailer abspielen</span></button>`);
+    // Bilder erst laden, wenn sie gleich drankommen (spart Datenvolumen)
+    x.shots.map((s) => px(s, 1280)).filter(Boolean).forEach((s) => slides.push(`<img data-src="${esc(s)}" alt="" draggable="false">`));
+    if (!slides.length && px(x.header, 920)) slides.push(`<img data-src="${esc(px(x.header, 920))}" alt="" draggable="false">`);
+    $("dm").innerHTML = `<div class="track" id="dtrack">${slides.map((h) => `<div class="slide">${h}</div>`).join("")}</div>`;
+    gallery($("dm"));
     $("tr")?.addEventListener("click", () => playTrailer({ ...m, app: x.id }, my));
     const all = [...(data?.free || []), ...(data?.deals || []), ...(data?.popular || [])];
     const g = all.find((a) => a.id === x.id) || { id: x.id };
@@ -143,12 +146,94 @@ async function open(id) {
     if (my === openSeq) $("dt").textContent = "Details nicht verfügbar";
   }
 }
+// ---- Bildergalerie ----
+// Das Wischen steuert die App selbst: Safari lässt Bilder in Fenstern sonst stehen, wo man loslässt.
+// Ein kurzer Schwung oder ein halbes Bild weit reicht, dann gleitet sie zum nächsten Bild und rastet ein.
+let gal = null;
+function gallery(root) {
+  const track = root.querySelector(".track");
+  const n = track ? track.children.length : 0;
+  gal = null;
+  if (!n) return;
+  const load = (k) => { const img = track.children[k]?.querySelector("img[data-src]"); if (img) { img.src = img.dataset.src; delete img.dataset.src; } };
+  let nav = null;
+  if (n > 1) {
+    nav = document.createElement("div");
+    nav.className = "gnav";
+    nav.innerHTML = `<button type="button" class="gprev" aria-label="Vorheriges Bild">‹</button><span class="gcount" aria-live="polite"></span><button type="button" class="gnext" aria-label="Nächstes Bild">›</button>`;
+    root.append(nav);
+  }
+  let i = 0;
+  const set = (k, anim = true) => {
+    i = Math.max(0, Math.min(n - 1, k));
+    track.classList.toggle("anim", anim);
+    track.style.transform = `translate3d(${-i * 100}%,0,0)`;
+    load(i); load(i + 1); load(i - 1);
+    // Trailer anhalten, wenn er aus dem Bild geschoben wird
+    track.querySelectorAll("video").forEach((v) => { if (!track.children[i].contains(v)) v.pause(); });
+    if (nav) {
+      nav.querySelector(".gcount").textContent = `${i + 1} / ${n}`;
+      nav.querySelector(".gprev").disabled = i === 0;
+      nav.querySelector(".gnext").disabled = i === n - 1;
+    }
+  };
+  set(0, false);
+  if (n < 2) return;
+  nav.querySelector(".gprev").addEventListener("click", () => set(i - 1));
+  nav.querySelector(".gnext").addEventListener("click", () => set(i + 1));
+
+  let drag = false, lock = null, x0 = 0, y0 = 0, dx = 0, t0 = 0, w = 1, moved = false, last = 0, lastT = 0, vel = 0;
+  track.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    drag = true; lock = null; moved = false; dx = 0; vel = 0;
+    x0 = last = e.clientX; y0 = e.clientY; t0 = lastT = performance.now(); w = root.clientWidth || 1;
+  });
+  track.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (lock === null && (Math.abs(mx) > 6 || Math.abs(my) > 6)) {
+      lock = Math.abs(mx) > Math.abs(my) ? "x" : "y";
+      if (lock === "x") { try { track.setPointerCapture(e.pointerId); } catch (err) {} }
+    }
+    if (lock !== "x") return;
+    moved = true;
+    const now = performance.now();
+    if (now > lastT) { vel = 0.8 * ((e.clientX - last) / (now - lastT)) + 0.2 * vel; last = e.clientX; lastT = now; }
+    dx = mx;
+    if ((i === 0 && dx > 0) || (i === n - 1 && dx < 0)) dx /= 3; // Widerstand am Anfang und Ende
+    track.classList.remove("anim");
+    track.style.transform = `translate3d(calc(${-i * 100}% + ${dx}px),0,0)`;
+  });
+  const end = () => {
+    if (!drag) return;
+    drag = false;
+    if (lock !== "x") return;
+    const fast = performance.now() - lastT < 80 ? vel : 0; // Schwung nur zählen, wenn der Finger noch in Bewegung war
+    let k = i;
+    if (dx < -w * 0.2 || fast < -0.3) k = i + 1;
+    else if (dx > w * 0.2 || fast > 0.3) k = i - 1;
+    set(k);
+  };
+  track.addEventListener("pointerup", end);
+  track.addEventListener("pointercancel", end);
+  // Achtung: kein „lostpointercapture“ verwenden – das meldet auch das Umleiten des Fingers an die Galerie
+  // und würde das Ziehen sofort abbrechen.
+  // Nach dem Wischen keinen versehentlichen Tipp auslösen (z. B. Trailer starten)
+  track.addEventListener("click", (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+  gal = { prev: () => set(i - 1), next: () => set(i + 1) };
+}
+document.addEventListener("keydown", (e) => {
+  if (!$("dlg").open || !gal || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  if (e.key === "ArrowLeft") { gal.prev(); e.preventDefault(); }
+  if (e.key === "ArrowRight") { gal.next(); e.preventDefault(); }
+});
+
 // Video stoppen und Player aufräumen – auch beim Schliessen per Wischen oder Esc
 function cleanup() { $("dm").querySelectorAll("video").forEach((v) => { v.pause(); v.removeAttribute("src"); }); hls?.destroy(); hls = null; }
 function close() { openSeq++; $("dlg").close(); }
 $("dx").addEventListener("click", close);
 $("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) close(); });
-$("dlg").addEventListener("close", () => { openSeq++; cleanup(); $("dm").innerHTML = ""; });
+$("dlg").addEventListener("close", () => { openSeq++; cleanup(); gal = null; $("dm").innerHTML = ""; });
 // Ersatzbild, falls das grosse Bild nicht lädt (ohne Inline-Code)
 document.addEventListener("error", (e) => { const i = e.target; if (i.tagName === "IMG" && i.dataset.fb) { const f = i.dataset.fb; delete i.dataset.fb; i.src = f; } }, true);
 $("main").addEventListener("click", (e) => { if (e.target.closest("a")) return; const c = e.target.closest(".c"); if (c?.dataset.id) open(c.dataset.id); });
