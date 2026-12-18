@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#171a21">
 <title>Steam Deals live</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Steam Deals">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -62,6 +67,16 @@ dialog::backdrop{background:#000c}
 .tags{display:flex;gap:6px;flex-wrap:wrap}
 .tags span{background:#2a475e;border-radius:4px;padding:2px 8px;font-size:13px}
 footer{color:var(--mute);font-size:13px;padding:10px 0 40px}
+.bell{display:flex;align-items:center;gap:6px}
+.bell svg{width:18px;height:18px}
+.bell.on{background:var(--gbg);color:var(--g)}
+#np .db label{display:flex;gap:12px;align-items:center;min-height:44px;font-size:16px}
+#np input[type=checkbox]{width:22px;height:22px;accent-color:#5c7e10}
+#np .hint{background:#0f1923;border-radius:8px;padding:12px;color:var(--mute);font-size:15px}
+#np .main{width:100%;margin-top:12px;font:700 16px Figtree,sans-serif;min-height:48px;border:0;border-radius:8px;cursor:pointer;background:linear-gradient(90deg,#06bfff,#2d73ff);color:#fff}
+#np .off{background:transparent;border:1px solid var(--line);color:var(--ink)}
+#nmsg{min-height:1.5em;color:var(--g);font-size:15px}
+header{padding-top:max(22px,env(safe-area-inset-top))}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -70,7 +85,7 @@ footer{color:var(--mute);font-size:13px;padding:10px 0 40px}
   <div class="wrap">
     <div class="row">
       <h1>Steam Deals live</h1>
-      <div class="row"><span class="upd" id="upd">Lädt …</span><button class="ref" id="ref">Neu laden</button></div>
+      <div class="row"><span class="upd" id="upd">Lädt …</span><button class="ref" id="ref">Neu laden</button><button class="ref bell" id="bell" aria-label="Benachrichtigungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bellt">Alarm</span></button></div>
     </div>
     <div class="tools"><input id="q" type="search" placeholder="Spiel suchen" aria-label="Spiel suchen"></div>
     <nav role="tablist">
@@ -89,6 +104,19 @@ footer{color:var(--mute);font-size:13px;padding:10px 0 40px}
   <div class="dh"><h3 id="dt"></h3><button class="x" id="dx" aria-label="Schliessen">×</button></div>
   <div class="media" id="dm"></div>
   <div class="db" id="dd"></div>
+</dialog>
+
+<dialog id="np">
+  <div class="dh"><h3>Benachrichtigungen</h3><button class="x" id="nx" aria-label="Schliessen">×</button></div>
+  <div class="db" id="nb">
+    <p>Ich melde mich auf deinem Handy, sobald etwas Neues da ist. Steam wird jede Stunde geprüft.</p>
+    <label><input type="checkbox" id="pf" checked> Neue Gratis-Spiele zum Behalten</label>
+    <label><input type="checkbox" id="pd"> Beliebte Spiele ab 50 % Rabatt</label>
+    <div id="nhint"></div>
+    <p id="nmsg" role="status"></p>
+    <button class="main" id="non">Einschalten</button>
+    <button class="main off" id="noff" hidden>Ausschalten</button>
+  </div>
 </dialog>
 
 <script>
@@ -209,6 +237,68 @@ $("ref").addEventListener("click", load);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && data && Date.now() - data.updated > 6e5) load(); });
 setInterval(() => { if (data && !$("dlg").open) draw(); }, 60000);
 draw(); load();
+
+// ---- Benachrichtigungen ----
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const CAN = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+let reg = null, cur = null;
+const b64 = (s) => { const p = "=".repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
+async function nstate() {
+  if (CAN) { reg = await navigator.serviceWorker.register("/sw.js").catch(() => null); cur = await reg?.pushManager.getSubscription().catch(() => null); }
+  $("bell").classList.toggle("on", !!cur);
+  $("bellt").textContent = cur ? "Alarm an" : "Alarm";
+}
+async function nopen() {
+  $("nmsg").textContent = "";
+  const hint = $("nhint");
+  hint.innerHTML = "";
+  let blocked = false;
+  if (IOS && !STANDALONE) { hint.innerHTML = `<p class="hint">Auf dem iPhone geht das nur, wenn die Seite auf dem Home-Bildschirm liegt: In Safari auf <b>Teilen</b> tippen, dann <b>Zum Home-Bildschirm</b>. Danach die App von dort öffnen und hier einschalten.</p>`; blocked = true; }
+  else if (!CAN) { hint.innerHTML = `<p class="hint">Dieser Browser kann leider keine Benachrichtigungen empfangen.</p>`; blocked = true; }
+  else if (Notification.permission === "denied") { hint.innerHTML = `<p class="hint">Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Einstellungen deines Geräts und versuch es nochmal.</p>`; }
+  $("non").hidden = blocked;
+  $("noff").hidden = !cur;
+  $("non").textContent = cur ? "Einstellungen speichern" : "Einschalten";
+  if (cur) {
+    try { const r = await fetch("/api/subscribe?endpoint=" + encodeURIComponent(cur.endpoint)); const j = await r.json(); if (j.prefs) { $("pf").checked = j.prefs.free; $("pd").checked = j.prefs.deals; } } catch (e) {}
+  }
+  $("np").showModal();
+}
+async function non() {
+  const btn = $("non"); btn.disabled = true; $("nmsg").textContent = "Einen Moment …";
+  try {
+    if (Notification.permission !== "granted") {
+      const p = await Notification.requestPermission();
+      if (p !== "granted") throw new Error("Du hast die Benachrichtigungen nicht erlaubt.");
+    }
+    reg = reg || await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+    if (!cur) {
+      const { publicKey } = await (await fetch("/api/subscribe")).json();
+      cur = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(publicKey) });
+    }
+    const r = await fetch("/api/subscribe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: cur.toJSON(), prefs: { free: $("pf").checked, deals: $("pd").checked } }) });
+    if (!r.ok) throw new Error("Speichern hat nicht geklappt.");
+    $("nmsg").textContent = "Ist eingeschaltet. Du bekommst gleich eine Test-Nachricht.";
+    $("noff").hidden = false; $("non").textContent = "Einstellungen speichern";
+  } catch (e) {
+    $("nmsg").textContent = e.message || "Hat nicht geklappt.";
+  }
+  btn.disabled = false; nstate();
+}
+async function noff() {
+  try {
+    if (cur) { await fetch("/api/subscribe", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: cur.toJSON() }) }); await cur.unsubscribe(); }
+    cur = null; $("nmsg").textContent = "Ausgeschaltet."; $("noff").hidden = true; $("non").textContent = "Einschalten";
+  } catch (e) { $("nmsg").textContent = "Hat nicht geklappt."; }
+  nstate();
+}
+$("bell").addEventListener("click", nopen);
+$("nx").addEventListener("click", () => $("np").close());
+$("non").addEventListener("click", non);
+$("noff").addEventListener("click", noff);
+nstate();
 }
 </script>
 </body>
