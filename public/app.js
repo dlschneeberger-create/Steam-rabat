@@ -4,6 +4,7 @@ const $ = (i) => document.getElementById(i);
 // ---- Version: steht in index.html (meta app-version) und in version.json – bei jeder Änderung beide hochzählen ----
 const VERSION = document.querySelector('meta[name="app-version"]')?.content || "?";
 const CHANGES = [
+  ["1.9", "18.12.2026", ["Neuer Tab „Neu“: beliebte neue Spiele auf Steam, neueste zuerst", "Spiele verschwinden nach 14 Tagen von selbst aus „Neu“", "Mit Erscheinungsdatum und Steam-Bewertung (z. B. „Sehr positiv · 92%“)"]],
   ["1.8", "18.12.2026", ["Bilder wischen viel leichter: kurzer Schwung oder ein Achtel der Breite reicht, auch schräg mit dem Daumen", "Gleiten passt sich dem Schwung an", "Liste dahinter scrollt nicht mehr mit, wenn ein Spiel offen ist", "Kein Zoom mehr bei schnellem Doppeltipp", "Spielkarten bleiben nach dem Antippen nicht mehr blau umrandet", "Sichtbares Feedback beim Antippen", "Zum Aktualisieren herunterziehen (App vom Home-Bildschirm)", "„Suchen“ auf der Tastatur schliesst sie"]],
   ["1.7", "18.12.2026", ["Bilder und Trailer gleiten beim Wischen sauber zum nächsten Bild und rasten ein", "Pfeile und Zähler unter den Bildern", "Bilder laden erst kurz bevor sie drankommen (spart Datenvolumen)", "Kein blauer Rahmen mehr um das Schliessen-Kreuz beim Öffnen"]],
   ["1.6", "18.12.2026", ["Hinweis oben, sobald eine neue Version online ist", "Funktioniert auch ohne Internet mit der zuletzt geladenen Liste", "Knopf „App teilen“ für Kollegen", "Zwischenspeicher lässt sich nicht mehr umgehen (Schutz für Steam-Abfragen)", "Richtiges App-Symbol auf dem iPhone"]],
@@ -24,7 +25,7 @@ const left = (t) => { const ms = t - Date.now(); if (ms <= 0) return "abgelaufen
 const IMG_HOST = /^(shared|cdn|store|media)\.(akamai|fastly|cloudflare)\.steamstatic\.com$|^steamcdn-a\.akamaihd\.net$|^www\.gamerpower\.com$/;
 const px = (u, w) => { try { const x = new URL(u); if (x.protocol !== "https:" || !IMG_HOST.test(x.hostname)) return ""; return `/.netlify/images?url=${encodeURIComponent(x.href)}&w=${w}&fm=webp&q=75`; } catch (e) { return ""; } };
 let data = null, tab = "deals", limit = 60;
-try { tab = localStorage.getItem("tab") === "pop" ? "pop" : "deals"; } catch (e) {}
+try { const t = localStorage.getItem("tab"); tab = t === "pop" || t === "new" ? t : "deals"; } catch (e) {}
 
 // Handy: steam:// gibt es dort nicht – der normale Shop-Link öffnet die Steam-App (Universal Link), falls installiert
 const MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -35,27 +36,44 @@ function links(g) {
   return `<a class="btn app" href="steam://store/${g.id}">In Steam-App öffnen</a>
           <a class="btn web" href="${shop}" target="_blank" rel="noopener noreferrer">Im Shop</a>`;
 }
+// „Erschienen heute / gestern / vor 3 Tagen“ – nach Kalendertagen in Zürich
+const dayZ = (t) => Date.parse(new Date(t).toLocaleDateString("en-CA", { timeZone: "Europe/Zurich" }));
+function ago(t) {
+  const d = Math.round((dayZ(Date.now()) - dayZ(t)) / 864e5);
+  return d <= 0 ? "heute" : d === 1 ? "gestern" : `vor ${d} Tagen`;
+}
+const dateZ = (t) => new Date(t).toLocaleDateString("de-CH", { timeZone: "Europe/Zurich", weekday: "short", day: "numeric", month: "short" });
+// Steam-Bewertung als farbiges Schild (Farben wie bei Steam: blau gut, beige gemischt, rot schlecht)
+function review(r) {
+  if (!r || !r.label) return "";
+  const cls = r.pct >= 70 ? "rv-good" : r.pct >= 40 ? "rv-mixed" : r.pct != null ? "rv-bad" : "";
+  const pct = r.pct != null && r.n >= 10 ? ` · ${r.pct}%` : "";
+  return `<span class="rv ${cls}">${esc(r.label)}${esc(pct)}</span>`;
+}
 function card(g, mode) {
   const free = mode === "free";
-  const price = mode === "pop"
+  const list = mode === "pop" || mode === "new"; // Listen ohne Pflicht-Rabatt
+  const price = list
     ? (g.disc > 0 && g.orig ? `<div class="pr"><s>${esc(g.orig)}</s><b>${esc(g.fin)}</b></div>` : `<div class="pr"><b>${esc(g.fin || g.orig || "")}</b></div>`)
     : free
       ? `<div class="pr">${g.orig ? `<s>${esc(g.orig)}</s>` : ""}<b class="g">Gratis</b>${g.dlc ? '<span class="end">DLC</span>' : ""}</div>`
       : `<div class="pr"><s>${esc(g.orig)}</s><b>${esc(g.fin)}</b></div>`;
   const onSale = g.disc > 0;
-  const end = mode === "pop" && !onSale ? "" : g.end
+  const rel = mode === "new" && g.released ? `<div class="end">Erschienen <strong>${esc(ago(g.released))}</strong> · ${esc(dateZ(g.released))} ${review(g.review)}</div>` : "";
+  const end = list && !onSale ? "" : g.end
     ? `<div class="end">${free ? "Gratis bis" : "Rabatt endet"} <strong>${esc(fmt(g.end))}</strong> · noch <span class="left" data-end="${Number(g.end)}">${esc(left(g.end))}</span></div>`
-    : mode === "pop" ? "" : `<div class="end">Enddatum nicht angegeben</div>`;
-  const badge = mode === "pop" && !onSale ? "" : `<span class="badge">${free || g.disc === 100 ? "GRATIS" : "−" + g.disc + "%"}</span>`;
+    : list ? "" : `<div class="end">Enddatum nicht angegeben</div>`;
+  const badge = list && !onSale ? "" : `<span class="badge">${free || g.disc === 100 ? "GRATIS" : "−" + g.disc + "%"}</span>`;
   const img = px(g.img, 616) || px(g.img2, 616), fb2 = px(g.img2, 616);
   const fb = fb2 && fb2 !== img ? ` data-fb="${esc(fb2)}"` : "";
   return `<article class="c${free ? " free" : ""}" data-id="${g.id ?? ""}" tabindex="0">
     <div class="pic">${img ? `<img loading="lazy" src="${esc(img)}" alt=""${fb}>` : ""}${badge}${g.id ? '<span class="play">▶ Bilder & Trailer</span>' : ""}</div>
-    <div class="b"><h3>${esc(g.name)}</h3>${price}${end}<div class="acts">${links(g)}</div></div></article>`;
+    <div class="b"><h3>${esc(g.name)}</h3>${price}${rel}${end}<div class="acts">${links(g)}</div></div></article>`;
 }
 function draw() {
   $("t-deals").setAttribute("aria-selected", tab === "deals");
   $("t-pop").setAttribute("aria-selected", tab === "pop");
+  $("t-new").setAttribute("aria-selected", tab === "new");
   if (!data) return;
   const q = $("q").value.trim().toLowerCase();
   const f = (a) => a.filter((g) => g.name.toLowerCase().includes(q));
@@ -67,6 +85,14 @@ function draw() {
     h += `<h2>Reduziert <small>${dl.length} · höchster Rabatt zuerst</small></h2>`;
     h += `<div class="grid">${dl.slice(0, limit).map((g) => card(g, "deal")).join("")}</div>`;
     if (dl.length > limit) h += `<button class="more" id="more">Mehr anzeigen (${dl.length - limit})</button>`;
+  } else if (tab === "new") {
+    const nw = f(data.fresh || []);
+    const days = Number(data.freshDays) || 14;
+    h += `<h2>Neu auf Steam <small>${nw.length} · beliebte Neuerscheinungen der letzten ${days} Tage</small></h2>`;
+    h += nw.length
+      ? `<div class="grid">${nw.slice(0, limit).map((g) => card(g, "new")).join("")}</div>`
+      : `<p class="msg">${data.fresh ? "In den letzten " + days + " Tagen ist nichts Beliebtes neu erschienen." : "Neue Spiele gibt es ab der nächsten Aktualisierung."}</p>`;
+    if (nw.length > limit) h += `<button class="more" id="more">Mehr anzeigen (${nw.length - limit})</button>`;
   } else {
     const p = f(data.popular);
     h += `<h2>Beliebteste Spiele <small>${p.length}</small></h2><div class="grid">${p.map((g) => card(g, "pop")).join("")}</div>`;
@@ -272,6 +298,7 @@ $("main").addEventListener("keydown", (e) => { const c = e.target.closest(".c");
 const setTab = (t) => { tab = t; limit = 60; try { localStorage.setItem("tab", t); } catch (e) {} draw(); scrollTo(0, 0); };
 $("t-deals").addEventListener("click", () => setTab("deals"));
 $("t-pop").addEventListener("click", () => setTab("pop"));
+$("t-new").addEventListener("click", () => setTab("new"));
 $("q").addEventListener("input", draw);
 $("q").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); }); // „Suchen“ auf der Tastatur schliesst sie
 $("ref").addEventListener("click", load);

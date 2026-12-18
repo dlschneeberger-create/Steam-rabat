@@ -103,3 +103,8 @@ a,button,input,label,.c{touch-action:manipulation}
 .ptr{position:fixed;left:50%;top:calc(-44px + env(safe-area-inset-top));z-index:30;translate:-50% 0;background:#2a475e;color:var(--ink);font-size:14px;font-weight:600;padding:10px 16px;border-radius:20px;box-shadow:0 4px 14px #0008;opacity:0;transition:opacity .15s;pointer-events:none;white-space:nowrap}
 .ptr.show{opacity:1}
 .ptr.go{background:var(--gbg);color:var(--g)}
+/* Steam-Bewertung */
+.rv{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:4px;font-size:13px;font-weight:600;background:#2a475e;color:var(--ink);white-space:nowrap}
+.rv-good{background:#1c3a52;color:#66c0f4}
+.rv-mixed{background:#3d3527;color:#d4b47a}
+.rv-bad{background:#43261d;color:#e5866a}

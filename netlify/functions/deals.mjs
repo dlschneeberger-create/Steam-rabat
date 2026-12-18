@@ -17,6 +17,14 @@ const decode = (s) =>
    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").trim();
 const strip = (s) => decode(s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "));
 
+// Datum wie „18. Dez. 2026“ oder „18 Dec, 2026“ lesen (Mitternacht Zürich ≈ 23 Uhr UTC am Vortag; Tag reicht)
+const MONTHS = { jan: 0, feb: 1, mär: 2, mrz: 2, mar: 2, apr: 3, mai: 4, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, okt: 9, oct: 9, nov: 10, dez: 11, dec: 11 };
+function parseDate(t) {
+  const m = t.toLowerCase().match(/(\d{1,2})\.?\s*([a-zäöü]{3})[a-zäöü]*\.?,?\s*(\d{4})/);
+  if (!m || !(m[2] in MONTHS)) return null;
+  return Date.UTC(+m[3], MONTHS[m[2]], +m[1], 12);
+}
+
 // Parst die HTML-Zeilen der Steam-Suche
 function parseRows(html) {
   const out = [];
@@ -33,7 +41,8 @@ function parseRows(html) {
     const fin = strip((p.match(/class="discount_final_price[^"]*">([\s\S]*?)<\/div>/) || [])[1] || "");
     const img = (p.match(/<img[^>]+src="([^"]+)"/) || [])[1] || "";
     const isDlc = /type="dlc"|data-ds-itemkey="App_\d+"[^>]*dlc/i.test(p);
-    out.push({ id, name, disc, finalCents, orig, fin, img, isDlc });
+    const released = parseDate(strip((p.match(/class="[^"]*search_released[^"]*">([\s\S]*?)<\/div>/) || [])[1] || ""));
+    out.push({ id, name, disc, finalCents, orig, fin, img, isDlc, released });
   }
   return out;
 }
@@ -50,7 +59,7 @@ async function search(params, pages = 1) {
 }
 
 // Enddaten, Bilder und Typ aus der öffentlichen Store-API
-async function storeItems(ids) {
+async function storeItems(ids, extra = false) {
   const map = new Map();
   const chunks = [];
   for (let i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100));
@@ -58,7 +67,9 @@ async function storeItems(ids) {
     const input = {
       ids: chunk.map((appid) => ({ appid })),
       context: { language: "german", country_code: "CH", steam_realm: 1 },
-      data_request: { include_assets: true, include_all_purchase_options: true, include_basic_info: true },
+      data_request: extra
+        ? { include_release: true, include_reviews: true } // getrennte Abfrage: scheitert sie, laufen Rabatte trotzdem
+        : { include_assets: true, include_all_purchase_options: true, include_basic_info: true },
     };
     const url = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + encodeURIComponent(JSON.stringify(input));
     const j = await get(url);
@@ -71,12 +82,16 @@ async function storeItems(ids) {
       const pick = a.header || a.main_capsule || a.small_capsule;
       const img = fmt && pick ? CDN + fmt.replace("${FILENAME}", pick) : "";
       const b = it.best_purchase_option || {};
+      const rel = Number(it.release?.steam_release_date || it.release?.original_release_date || 0);
+      const rv = it.reviews?.summary_filtered || it.reviews?.summary_unfiltered || null;
       map.set(it.appid ?? it.id, {
         end: end || null,
         img,
         type: it.type, // 0 = Spiel, 4 = DLC
         fin: b.formatted_final_price,
         orig: b.formatted_original_price,
+        released: rel ? rel * 1000 : null,
+        review: rv && rv.review_count ? { label: String(rv.review_score_label || ""), pct: Number(rv.percent_positive) || null, n: Number(rv.review_count) || 0 } : null,
       });
     }
   }));
@@ -87,17 +102,23 @@ const headerUrl = (id) => `${CDN}steam/apps/${id}/header.jpg`;
 
 export default async () => {
   const started = Date.now();
-  const [deals, freeRows, popular, featured, giveaways] = await Promise.all([
+  const [deals, freeRows, popular, newRows, featured, giveaways] = await Promise.all([
     search("specials=1&category1=998", 3).catch(() => []),
     search("specials=1&maxprice=free", 1).catch(() => []),
     search("filter=topsellers&category1=998", 1).catch(() => []),
+    search("filter=popularnew&sort_by=Released_DESC&category1=998", 2).catch(() => []),
     get("https://store.steampowered.com/api/featuredcategories/?cc=ch&l=german").catch(() => null),
     get("https://www.gamerpower.com/api/giveaways?platform=steam&type=game").catch(() => []),
   ]);
 
   const free = freeRows.filter((r) => r.disc === 100);
-  const ids = [...new Set([...deals, ...free, ...popular].map((r) => r.id))];
-  const info = await storeItems(ids).catch(() => new Map());
+  // Neue Spiele: nur die letzten 14 Tage – danach verschwinden sie von selbst aus der Liste
+  const NEW_DAYS = 14;
+  const ids = [...new Set([...deals, ...free, ...popular, ...newRows].map((r) => r.id))];
+  const [info, infoNew] = await Promise.all([
+    storeItems(ids).catch(() => new Map()),
+    storeItems(newRows.map((r) => r.id), true).catch(() => new Map()),
+  ]);
 
   // Fallback-Enddaten aus der Startseite
   const featEnd = new Map();
@@ -107,6 +128,7 @@ export default async () => {
 
   const enrich = (r) => {
     const i = info.get(r.id) || {};
+    const x = infoNew.get(r.id) || {};
     const end = i.end || featEnd.get(r.id) || null;
     return {
       id: r.id,
@@ -119,6 +141,8 @@ export default async () => {
       img: i.img || headerUrl(r.id),
       img2: r.img,
       dlc: i.type === 4 || r.isDlc,
+      released: x.released || r.released || null,
+      review: x.review || null,
     };
   };
 
@@ -144,6 +168,10 @@ export default async () => {
 
   const dealsOut = deals.filter((r) => r.disc > 0 && r.disc < 100).map(enrich).sort((a, b) => b.disc - a.disc || a.price - b.price);
   const popOut = popular.map(enrich);
+  const cutoff = Date.now() - NEW_DAYS * 864e5;
+  const newOut = newRows.map(enrich)
+    .filter((g) => g.released && g.released >= cutoff && g.released <= Date.now() + 864e5)
+    .sort((a, b) => b.released - a.released);
 
   // Steam hat nichts geliefert: Fehler melden und NICHT zwischenspeichern,
   // sonst sähe man 10 Minuten lang eine leere Liste
@@ -160,6 +188,8 @@ export default async () => {
     free: [...freeOut, ...gpOut].sort((a, b) => (a.end || 9e15) - (b.end || 9e15)),
     deals: dealsOut,
     popular: popOut,
+    fresh: newOut,
+    freshDays: NEW_DAYS,
   };
   return new Response(JSON.stringify(body), {
     headers: {
