@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#171a21">
 <title>Steam Deals live</title>
-<meta name="app-version" content="2.0">
+<meta name="app-version" content="2.1">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="/icon-192.png">
 <link rel="manifest" href="/manifest.json">
@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Steam Deals">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<link rel="stylesheet" href="/app.css?v=2.0">
+<link rel="stylesheet" href="/app.css?v=2.1">
 </head>
 <body>
 <header>
@@ -33,6 +33,7 @@
       <button role="tab" id="t-deals" aria-selected="true">Angebote</button>
       <button role="tab" id="t-pop" aria-selected="false">Beliebt</button>
       <button role="tab" id="t-new" aria-selected="false">Neu</button>
+      <button role="tab" id="t-mp" aria-selected="false">Multiplayer</button>
     </nav>
   </div>
 </div>
@@ -43,17 +44,22 @@
 <footer class="wrap">Daten live aus dem Steam-Shop (Schweiz, CHF) und von GamerPower. Tippe auf ein Spiel für Bilder und Trailer. · <a href="/datenschutz.html">Datenschutz</a> · <button type="button" class="linkbtn" id="share">App teilen</button> <span id="sharemsg" role="status"></span></footer>
 
 <dialog id="dlg">
+  <div class="grip" aria-hidden="true"></div>
   <div class="dh"><h3 id="dt" tabindex="-1" autofocus></h3><button class="x" id="dx" aria-label="Schliessen">×</button></div>
   <div class="media" id="dm"></div>
   <div class="db" id="dd"></div>
+  <div class="sheetbar"><div class="acts" id="dacts"></div><button class="close-b" id="dx2" type="button" aria-label="Schliessen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
 </dialog>
 
 <dialog id="vp">
+  <div class="grip" aria-hidden="true"></div>
   <div class="dh"><h3 id="vt">Was ist neu</h3><button class="x" id="vx" aria-label="Schliessen">×</button></div>
   <div class="db" id="vb"></div>
+  <div class="sheetbar"><span class="grow"></span><button class="close-b" id="vx2" type="button" aria-label="Schliessen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
 </dialog>
 
 <dialog id="np">
+  <div class="grip" aria-hidden="true"></div>
   <div class="dh"><h3>Benachrichtigungen</h3><button class="x" id="nx" aria-label="Schliessen">×</button></div>
   <div class="db" id="nb">
     <p>Ich melde mich auf deinem Handy, sobald etwas Neues da ist. Steam wird jede Stunde geprüft.</p>
@@ -64,8 +70,9 @@
     <button class="main" id="non">Einschalten</button>
     <button class="main off" id="noff" hidden>Ausschalten</button>
   </div>
+  <div class="sheetbar"><span class="grow"></span><button class="close-b" id="nx2" type="button" aria-label="Schliessen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
 </dialog>
 
-<script src="/app.js?v=2.0"></script>
+<script src="/app.js?v=2.1"></script>
 </body>
 </html>

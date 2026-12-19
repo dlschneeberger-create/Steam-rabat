@@ -4,6 +4,7 @@ const $ = (i) => document.getElementById(i);
 // ---- Version: steht in index.html (meta app-version) und in version.json – bei jeder Änderung beide hochzählen ----
 const VERSION = document.querySelector('meta[name="app-version"]')?.content || "?";
 const CHANGES = [
+  ["2.1", "19.12.2026", ["Neuer Tab „Multiplayer“: Spiele ab 2 Spielern, Gratis zuerst, dann höchster Rabatt", "Wahl zwischen „Neu (14 Tage)“ und „Alle Angebote“", "Spielmodi beim Preis: Online-Koop, gegeneinander, Splitscreen, MMO …", "Schliessen-Knopf unten rechts – mit dem Daumen erreichbar", "Fenster schiebt sich auf dem Handy von unten hoch, nach unten wischen schliesst", "„In Steam öffnen“ unten neben dem Schliessen-Knopf", "Tastatur verschwindet, wenn ein Spiel geöffnet wird", "Tipp auf eine Nachricht öffnet genau dieses Angebot in der App"]],
   ["2.0", "18.12.2026", ["„Neu“: Gratis-Spiele ganz oben, die mit der besten Bewertung zuerst", "Danach die reduzierten Spiele, höchster Rabatt zuerst", "Gratis-Spiele in „Neu“ mit grünem Schild und Rahmen"]],
   ["1.9", "18.12.2026", ["Neuer Tab „Neu“: beliebte neue Spiele auf Steam, neueste zuerst", "Spiele verschwinden nach 14 Tagen von selbst aus „Neu“", "Mit Erscheinungsdatum und Steam-Bewertung (z. B. „Sehr positiv · 92%“)"]],
   ["1.8", "18.12.2026", ["Bilder wischen viel leichter: kurzer Schwung oder ein Achtel der Breite reicht, auch schräg mit dem Daumen", "Gleiten passt sich dem Schwung an", "Liste dahinter scrollt nicht mehr mit, wenn ein Spiel offen ist", "Kein Zoom mehr bei schnellem Doppeltipp", "Spielkarten bleiben nach dem Antippen nicht mehr blau umrandet", "Sichtbares Feedback beim Antippen", "Zum Aktualisieren herunterziehen (App vom Home-Bildschirm)", "„Suchen“ auf der Tastatur schliesst sie"]],
@@ -26,7 +27,8 @@ const left = (t) => { const ms = t - Date.now(); if (ms <= 0) return "abgelaufen
 const IMG_HOST = /^(shared|cdn|store|media)\.(akamai|fastly|cloudflare)\.steamstatic\.com$|^steamcdn-a\.akamaihd\.net$|^www\.gamerpower\.com$/;
 const px = (u, w) => { try { const x = new URL(u); if (x.protocol !== "https:" || !IMG_HOST.test(x.hostname)) return ""; return `/.netlify/images?url=${encodeURIComponent(x.href)}&w=${w}&fm=webp&q=75`; } catch (e) { return ""; } };
 let data = null, tab = "deals", limit = 60;
-try { const t = localStorage.getItem("tab"); tab = t === "pop" || t === "new" ? t : "deals"; } catch (e) {}
+let mpAll = false; // Multiplayer: false = nur neue Spiele (14 Tage), true = alle aktuellen Angebote
+try { const t = localStorage.getItem("tab"); tab = ["pop", "new", "mp"].includes(t) ? t : "deals"; mpAll = localStorage.getItem("mpAll") === "1"; } catch (e) {}
 
 // Handy: steam:// gibt es dort nicht – der normale Shop-Link öffnet die Steam-App (Universal Link), falls installiert
 const MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -63,31 +65,50 @@ function sortNew(a, b) {
   if (ga < 2 && score(a) !== score(b)) return score(b) - score(a);
   return (b.released || 0) - (a.released || 0);
 }
+// ---- Spielmodi (Steam sagt nur die Art, keine genaue Spielerzahl) ----
+const MP_LABEL = { 38: "Online-Koop", 39: "Splitscreen-Koop", 48: "LAN-Koop", 9: "Koop", 36: "Online gegeneinander", 37: "Splitscreen gegeneinander", 47: "LAN gegeneinander", 49: "Gegeneinander", 24: "Splitscreen", 20: "MMO", 44: "Remote Play Together", 27: "Crossplay", 1: "Mehrspieler" };
+const MP_ORDER = [38, 39, 48, 9, 36, 37, 47, 49, 24, 20, 44, 27, 1];
+function modeList(mp) {
+  const has = new Set(mp || []);
+  if (has.has(38) || has.has(39) || has.has(48)) has.delete(9);      // genaueres Koop vorhanden
+  if (has.has(36) || has.has(37) || has.has(47)) has.delete(49);      // genaueres „gegeneinander“ vorhanden
+  if (has.has(37) || has.has(39)) has.delete(24);                     // Splitscreen schon genauer genannt
+  if ([...has].some((c) => c !== 1)) has.delete(1);                    // „Mehrspieler“ nur, wenn sonst nichts
+  return MP_ORDER.filter((c) => has.has(c)).map((c) => MP_LABEL[c]);
+}
+const PEOPLE = '<svg class="ppl" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z" fill="currentColor"/><path d="M15.5 13.6c3 .2 5.5 2 5.5 5.4h-4.6" fill="currentColor"/></svg>';
+function modes(g, detail = false) {
+  if (!g?.mp?.length) return "";
+  const list = modeList(g.mp), who = g.mp.includes(20) ? "viele Spieler" : "ab 2 Spieler";
+  const shown = detail ? list : list.slice(0, 3);
+  return `<div class="mp">${PEOPLE}<strong>${who}</strong>${shown.map((m) => `<span>${esc(m)}</span>`).join("")}</div>`;
+}
 function card(g, mode) {
   const free = mode === "free";
-  const list = mode === "pop" || mode === "new"; // Listen ohne Pflicht-Rabatt
+  const list = mode === "pop" || mode === "new" || mode === "mp"; // Listen ohne Pflicht-Rabatt
   const price = list
     ? (g.disc > 0 && g.orig ? `<div class="pr"><s>${esc(g.orig)}</s><b>${esc(g.fin)}</b></div>` : `<div class="pr"><b>${esc(g.fin || g.orig || "")}</b></div>`)
     : free
       ? `<div class="pr">${g.orig ? `<s>${esc(g.orig)}</s>` : ""}<b class="g">Gratis</b>${g.dlc ? '<span class="end">DLC</span>' : ""}</div>`
       : `<div class="pr"><s>${esc(g.orig)}</s><b>${esc(g.fin)}</b></div>`;
   const onSale = g.disc > 0;
-  const rel = mode === "new" && g.released ? `<div class="end">Erschienen <strong>${esc(ago(g.released))}</strong> · ${esc(dateZ(g.released))} ${review(g.review)}</div>` : "";
+  const rel = (mode === "new" || mode === "mp") && g.released ? `<div class="end">Erschienen <strong>${esc(ago(g.released))}</strong> · ${esc(dateZ(g.released))} ${review(g.review)}</div>` : "";
   const end = list && !onSale ? "" : g.end
     ? `<div class="end">${free ? "Gratis bis" : "Rabatt endet"} <strong>${esc(fmt(g.end))}</strong> · noch <span class="left" data-end="${Number(g.end)}">${esc(left(g.end))}</span></div>`
     : list ? "" : `<div class="end">Enddatum nicht angegeben</div>`;
-  const newFree = mode === "new" && isFree(g);
+  const newFree = (mode === "new" || mode === "mp") && isFree(g);
   const badge = newFree ? `<span class="badge">GRATIS</span>` : list && !onSale ? "" : `<span class="badge">${free || g.disc === 100 ? "GRATIS" : "−" + g.disc + "%"}</span>`;
   const img = px(g.img, 616) || px(g.img2, 616), fb2 = px(g.img2, 616);
   const fb = fb2 && fb2 !== img ? ` data-fb="${esc(fb2)}"` : "";
   return `<article class="c${free || newFree ? " free" : ""}" data-id="${g.id ?? ""}" tabindex="0">
     <div class="pic">${img ? `<img loading="lazy" src="${esc(img)}" alt=""${fb}>` : ""}${badge}${g.id ? '<span class="play">▶ Bilder & Trailer</span>' : ""}</div>
-    <div class="b"><h3>${esc(g.name)}</h3>${price}${rel}${end}<div class="acts">${links(g)}</div></div></article>`;
+    <div class="b"><h3>${esc(g.name)}</h3>${price}${mode === "mp" ? modes(g) : ""}${rel}${end}<div class="acts">${links(g)}</div></div></article>`;
 }
 function draw() {
   $("t-deals").setAttribute("aria-selected", tab === "deals");
   $("t-pop").setAttribute("aria-selected", tab === "pop");
   $("t-new").setAttribute("aria-selected", tab === "new");
+  $("t-mp").setAttribute("aria-selected", tab === "mp");
   if (!data) return;
   const q = $("q").value.trim().toLowerCase();
   const f = (a) => a.filter((g) => g.name.toLowerCase().includes(q));
@@ -99,6 +120,19 @@ function draw() {
     h += `<h2>Reduziert <small>${dl.length} · höchster Rabatt zuerst</small></h2>`;
     h += `<div class="grid">${dl.slice(0, limit).map((g) => card(g, "deal")).join("")}</div>`;
     if (dl.length > limit) h += `<button class="more" id="more">Mehr anzeigen (${dl.length - limit})</button>`;
+  } else if (tab === "mp") {
+    // Multiplayer: neue Spiele (14 Tage) oder alle aktuellen Angebote; Gratis zuerst, dann höchster Rabatt
+    const pool = new Map();
+    const add = (a) => (a || []).forEach((g) => { if (g.id && g.mp?.length && !pool.has(g.id)) pool.set(g.id, g); });
+    if (mpAll) { add(data.free); add(data.deals); add((data.popular || []).filter((g) => g.disc > 0 || isFree(g))); add((data.fresh || []).filter((g) => g.disc > 0 || isFree(g))); }
+    else add(data.fresh);
+    const mp = f([...pool.values()]).sort(sortNew);
+    h += `<div class="chips" role="group" aria-label="Auswahl"><button type="button" class="chip" id="mp-new" aria-pressed="${!mpAll}">Neu (14 Tage)</button><button type="button" class="chip" id="mp-all" aria-pressed="${mpAll}">Alle Angebote</button></div>`;
+    h += `<h2>Multiplayer <small>${mp.length} · ${mpAll ? "gratis oder reduziert" : "neu erschienen"} · Gratis zuerst, dann höchster Rabatt</small></h2>`;
+    h += mp.length
+      ? `<div class="grid">${mp.slice(0, limit).map((g) => card(g, "mp")).join("")}</div>`
+      : `<p class="msg">${data.fresh && (data.fresh.some((g) => g.mp) || data.deals.some((g) => g.mp)) ? "Gerade nichts für mehrere Spieler in dieser Auswahl." : "Spielmodi kommen mit der nächsten Aktualisierung."}</p>`;
+    if (mp.length > limit) h += `<button class="more" id="more">Mehr anzeigen (${mp.length - limit})</button>`;
   } else if (tab === "new") {
     const nw = f(data.fresh || []).slice().sort(sortNew);
     const days = Number(data.freshDays) || 14;
@@ -112,6 +146,9 @@ function draw() {
     h += `<h2>Beliebteste Spiele <small>${p.length}</small></h2><div class="grid">${p.map((g) => card(g, "pop")).join("")}</div>`;
   }
   $("main").innerHTML = h;
+  const mpSet = (v) => { mpAll = v; limit = 60; try { localStorage.setItem("mpAll", v ? "1" : "0"); } catch (e) {} draw(); };
+  $("mp-new")?.addEventListener("click", () => mpSet(false));
+  $("mp-all")?.addEventListener("click", () => mpSet(true));
   $("more")?.addEventListener("click", () => { limit += 60; draw(); });
 }
 const hhmm = (t) => new Date(t).toLocaleString("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit", ...(Date.now() - t > 864e5 ? { day: "numeric", month: "short" } : {}) });
@@ -162,8 +199,8 @@ let openSeq = 0;
 async function open(id) {
   const d = $("dlg"), my = ++openSeq;
   cleanup();
-  $("dt").textContent = "Lädt …"; $("dm").innerHTML = ""; $("dd").innerHTML = "";
-  if (!d.open) d.showModal();
+  $("dt").textContent = "Lädt …"; $("dm").innerHTML = ""; $("dd").innerHTML = ""; $("dacts").innerHTML = "";
+  showSheet(d);
   try {
     const r = await fetch("/api/details?id=" + encodeURIComponent(id));
     const x = await r.json();
@@ -180,11 +217,11 @@ async function open(id) {
     $("dm").innerHTML = `<div class="track" id="dtrack">${slides.map((h) => `<div class="slide">${h}</div>`).join("")}</div>`;
     gallery($("dm"));
     $("tr")?.addEventListener("click", () => playTrailer({ ...m, app: x.id }, my));
-    const all = [...(data?.free || []), ...(data?.deals || []), ...(data?.popular || [])];
+    const all = [...(data?.free || []), ...(data?.deals || []), ...(data?.popular || []), ...(data?.fresh || [])];
     const g = all.find((a) => a.id === x.id) || { id: x.id };
     $("dd").innerHTML = `<div class="tags">${x.genres.map((t) => `<span>${esc(t)}</span>`).join("")}</div>
-      <p>${esc(x.text)}</p><p class="end">${esc(x.dev)}${x.release ? " · " + esc(x.release) : ""}</p>
-      <div class="acts">${links(g)}</div>`;
+      <p>${esc(x.text)}</p><p class="end">${esc(x.dev)}${x.release ? " · " + esc(x.release) : ""}</p>${modes(g, true)}`;
+    $("dacts").innerHTML = links(g); // „In Steam öffnen“ unten neben dem Schliessen-Knopf
   } catch (e) {
     if (my === openSeq) $("dt").textContent = "Details nicht verfügbar";
   }
@@ -303,8 +340,9 @@ document.addEventListener("keydown", (e) => {
 function cleanup() { $("dm").querySelectorAll("video").forEach((v) => { v.pause(); v.removeAttribute("src"); }); hls?.destroy(); hls = null; }
 function close() { openSeq++; $("dlg").close(); }
 $("dx").addEventListener("click", close);
+$("dx2").addEventListener("click", close);
 $("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) close(); });
-$("dlg").addEventListener("close", () => { openSeq++; cleanup(); gal = null; $("dm").innerHTML = ""; });
+$("dlg").addEventListener("close", () => { openSeq++; cleanup(); gal = null; $("dm").innerHTML = ""; $("dacts").innerHTML = ""; });
 // Ersatzbild, falls das grosse Bild nicht lädt (ohne Inline-Code)
 document.addEventListener("error", (e) => { const i = e.target; if (i.tagName === "IMG" && i.dataset.fb) { const f = i.dataset.fb; delete i.dataset.fb; i.src = f; } }, true);
 $("main").addEventListener("click", (e) => { if (e.target.closest("a")) return; const c = e.target.closest(".c"); if (c?.dataset.id) open(c.dataset.id); });
@@ -313,6 +351,7 @@ const setTab = (t) => { tab = t; limit = 60; try { localStorage.setItem("tab", t
 $("t-deals").addEventListener("click", () => setTab("deals"));
 $("t-pop").addEventListener("click", () => setTab("pop"));
 $("t-new").addEventListener("click", () => setTab("new"));
+$("t-mp").addEventListener("click", () => setTab("mp"));
 $("q").addEventListener("input", draw);
 $("q").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); }); // „Suchen“ auf der Tastatur schliesst sie
 $("ref").addEventListener("click", load);
@@ -352,6 +391,21 @@ $("share").addEventListener("click", async () => {
 setInterval(() => { document.querySelectorAll(".left[data-end]").forEach((s) => { s.textContent = left(Number(s.dataset.end)); }); }, 60000);
 draw(); load(); checkUpdate();
 
+// ---- Sprung aus einer Nachricht: #spiel-123 öffnet das Spiel, #gratis / #beliebt / #neu den Bereich ----
+function route(hash) {
+  const h = String(hash || "").replace(/^#/, "");
+  if (!h) return;
+  const m = h.match(/^spiel-(\d{1,10})$/);
+  if (m) { for (const d of document.querySelectorAll("dialog[open]")) if (d.id !== "dlg") d.close(); open(m[1]); }
+  else if (h === "gratis") setTab("deals");
+  else if (h === "beliebt") setTab("pop");
+  else if (h === "neu") setTab("new");
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} // nicht beim Neuladen nochmals öffnen
+}
+addEventListener("hashchange", () => route(location.hash));
+route(location.hash); // App wurde mit einem Spiel-Link gestartet (z. B. aus einer Nachricht)
+navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.type === "open" && typeof e.data.hash === "string") route(e.data.hash); });
+
 // ---- Benachrichtigungen ----
 const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -380,7 +434,7 @@ async function nopen() {
   if (cur) {
     try { const r = await fetch("/api/subscribe?endpoint=" + encodeURIComponent(cur.endpoint)); const j = await r.json(); if (j.prefs) { $("pf").checked = j.prefs.free; $("pd").checked = j.prefs.deals; } } catch (e) {}
   }
-  $("np").showModal();
+  showSheet($("np"));
 }
 async function non() {
   if (!$("pf").checked && !$("pd").checked) { $("nmsg").textContent = "Hake mindestens eine Art von Nachricht an."; return; }
@@ -417,9 +471,10 @@ $("ver").innerHTML = `Version <b>${esc(VERSION)}</b> · Was ist neu?`;
 $("ver").addEventListener("click", () => {
   $("vt").textContent = `Version ${VERSION}`;
   $("vb").innerHTML = CHANGES.map(([v, d, items]) => `<h4>Version ${esc(v)} <small class="upd">${esc(d)}</small></h4><ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`).join("");
-  $("vp").showModal();
+  showSheet($("vp"));
 });
 $("vx").addEventListener("click", () => $("vp").close());
+$("vx2").addEventListener("click", () => $("vp").close());
 $("vp").addEventListener("click", (e) => { if (e.target === $("vp")) $("vp").close(); });
 // ---- Zum Aktualisieren herunterziehen (nur in der App vom Home-Bildschirm; im Browser kann Safari das selbst) ----
 if (STANDALONE) {
@@ -444,6 +499,36 @@ if (STANDALONE) {
 }
 $("bell").addEventListener("click", nopen);
 $("nx").addEventListener("click", () => $("np").close());
+$("nx2").addEventListener("click", () => $("np").close());
+
+// ---- Fenster als Blatt: öffnen, nach unten wischen schliesst ----
+function showSheet(d) {
+  document.activeElement?.blur?.(); // Tastatur (z. B. von der Suche) einklappen
+  d.classList.remove("closing", "dragging"); d.style.transform = "";
+  if (!d.open) d.showModal();
+}
+for (const d of document.querySelectorAll("dialog")) {
+  let y0 = null, dy = 0, t0 = 0;
+  const startOk = (e) => e.target.closest(".grip, .dh") && !e.target.closest("button");
+  d.addEventListener("touchstart", (e) => { if (e.touches.length === 1 && startOk(e) && innerWidth <= 700) { y0 = e.touches[0].clientY; dy = 0; t0 = performance.now(); } }, { passive: true });
+  d.addEventListener("touchmove", (e) => {
+    if (y0 === null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    d.classList.add("dragging"); d.style.transform = `translateY(${dy}px)`;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  const end = () => {
+    if (y0 === null) return;
+    const fast = dy / Math.max(1, performance.now() - t0) > 0.5;
+    y0 = null; d.classList.remove("dragging");
+    if (dy > 90 || (fast && dy > 30)) {
+      d.classList.add("closing"); d.style.transform = "";
+      setTimeout(() => { d.close(); d.classList.remove("closing"); }, 190);
+    } else d.style.transform = "";
+  };
+  d.addEventListener("touchend", end);
+  d.addEventListener("touchcancel", end);
+}
 $("non").addEventListener("click", non);
 $("noff").addEventListener("click", noff);
 nstate();

@@ -84,21 +84,27 @@ self.addEventListener("push", (e) => {
   }));
 });
 
+// Wohin ein Tipp auf die Nachricht führt: immer in die App, direkt zum Spiel.
+// Auch ältere Nachrichten mit Steam-Link (store.steampowered.com/app/123) landen beim Spiel in der App.
+function target(raw) {
+  let u;
+  try { u = new URL(raw || "/", self.location.origin); } catch (err) { return "/"; }
+  if (u.origin === self.location.origin) return /^#(spiel-\d{1,10}|gratis|beliebt|neu)$/.test(u.hash) ? "/" + u.hash : "/";
+  const m = u.hostname === "store.steampowered.com" && u.pathname.match(/^\/app\/(\d{1,10})/);
+  return m ? "/#spiel-" + m[1] : "/#gratis";
+}
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  // Nur eigene Seite, Steam-Shop oder GamerPower öffnen – nichts anderes
-  let url = new URL(e.notification.data?.url || "/", self.location.origin);
-  const ok = url.origin === self.location.origin || (url.protocol === "https:" && /^(store\.steampowered\.com|www\.gamerpower\.com)$/.test(url.hostname));
-  url = ok ? url.href : self.location.origin + "/";
+  const path = target(e.notification.data?.url);
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    if (url.startsWith(self.location.origin)) {
-      for (const c of all) {
-        if (!("focus" in c)) continue;
-        try { if (c.navigate) await c.navigate(url); } catch (err) {}
-        return c.focus();
-      }
+    // App schon offen: nach vorne holen und dort das Spiel öffnen (ohne Neuladen)
+    for (const c of all) {
+      if (!("focus" in c)) continue;
+      c.postMessage({ type: "open", hash: path.split("#")[1] || "" });
+      try { return await c.focus(); } catch (err) { break; }
     }
-    return self.clients.openWindow(url);
+    // App zu: mit dem Spiel-Link starten
+    return self.clients.openWindow(path);
   })());
 });

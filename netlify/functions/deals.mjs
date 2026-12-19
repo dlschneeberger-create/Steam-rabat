@@ -58,6 +58,10 @@ async function search(params, pages = 1) {
   return rows.filter((r) => !seen.has(r.id) && seen.add(r.id));
 }
 
+// Steam-Kategorien für „mehrere Spieler“: 1 Mehrspieler, 9 Koop, 20 MMO, 24/37/39 Splitscreen,
+// 27 Crossplay, 36/47/49 gegeneinander, 38 Online-Koop, 44 Remote Play Together, 48 LAN-Koop
+const MP_IDS = new Set([1, 9, 20, 24, 27, 36, 37, 38, 39, 44, 47, 48, 49]);
+
 // Enddaten, Bilder und Typ aus der öffentlichen Store-API
 async function storeItems(ids, extra = false) {
   const map = new Map();
@@ -68,7 +72,7 @@ async function storeItems(ids, extra = false) {
       ids: chunk.map((appid) => ({ appid })),
       context: { language: "german", country_code: "CH", steam_realm: 1 },
       data_request: extra
-        ? { include_release: true, include_reviews: true } // getrennte Abfrage: scheitert sie, laufen Rabatte trotzdem
+        ? { include_release: true, include_reviews: true, include_categories: true } // getrennte Abfrage: scheitert sie, laufen Rabatte trotzdem
         : { include_assets: true, include_all_purchase_options: true, include_basic_info: true },
     };
     const url = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + encodeURIComponent(JSON.stringify(input));
@@ -84,6 +88,8 @@ async function storeItems(ids, extra = false) {
       const b = it.best_purchase_option || {};
       const rel = Number(it.release?.steam_release_date || it.release?.original_release_date || 0);
       const rv = it.reviews?.summary_filtered || it.reviews?.summary_unfiltered || null;
+      // Steam-Spielerkategorien: nur die Mehrspieler-Arten behalten (Einzelspieler = 2 weglassen)
+      const mp = (it.categories?.supported_player_categoryids || []).map(Number).filter((c) => MP_IDS.has(c));
       map.set(it.appid ?? it.id, {
         end: end || null,
         img,
@@ -91,6 +97,7 @@ async function storeItems(ids, extra = false) {
         fin: b.formatted_final_price,
         orig: b.formatted_original_price,
         released: rel ? rel * 1000 : null,
+        mp,
         review: rv && rv.review_count ? { label: String(rv.review_score_label || ""), pct: Number(rv.percent_positive) || null, n: Number(rv.review_count) || 0 } : null,
       });
     }
@@ -117,7 +124,7 @@ export default async () => {
   const ids = [...new Set([...deals, ...free, ...popular, ...newRows].map((r) => r.id))];
   const [info, infoNew] = await Promise.all([
     storeItems(ids).catch(() => new Map()),
-    storeItems(newRows.map((r) => r.id), true).catch(() => new Map()),
+    storeItems([...new Set([...newRows.map((r) => r.id), ...ids])], true).catch(() => new Map()), // Datum, Bewertung, Spielmodi
   ]);
 
   // Fallback-Enddaten aus der Startseite
@@ -143,6 +150,7 @@ export default async () => {
       dlc: i.type === 4 || r.isDlc,
       released: x.released || r.released || null,
       review: x.review || null,
+      mp: x.mp?.length ? x.mp : undefined, // nur bei Mehrspieler-Spielen, spart Platz
     };
   };
 
